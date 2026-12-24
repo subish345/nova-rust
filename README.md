@@ -1,4 +1,8 @@
-# Nova 0.3.0
+# Nova 0.3.1
+
+[Download Nova](https://github.com/subish345/nova-rust/releases/latest) · [Builds and tests](https://github.com/subish345/nova-rust/actions)
+
+Search **mountain king** or **Chopin nocturne** in Nova, then tap the track to start playback. Nova includes a searchable index of 299 public-domain recordings that stream directly without an account. See [recording credits](docs/online.md#built-in-recordings).
 
 Nova is a music player for Android and desktop. Open **After Hours** to try the six included instrumentals, or choose **Add music** to play your own files. The library, playlists, lyrics and sound controls work offline. Listen Together is optional.
 
@@ -90,7 +94,7 @@ The optional desktop audio tests require a working default audio output and an a
 
 ## GitHub Actions
 
-Nova Rust has its own repository. Pushes to any branch and pull requests to `main` run tests and build release packages. For a new version, update the app versions and Android version code before including `[release]` in the head commit message on `main`. After all builds succeed, the workflow creates a GitHub Release tagged with the desktop version. Existing release tags are never overwritten. Use the appropriate architecture and verify the files against SHA256SUMS.txt.
+Nova Rust has its own repository. Pushes to any branch and pull requests to `main` run tests and build release packages. For a new version, update the app versions and Android version code before including `[release]` in the head commit message on `main`. Android, Linux and Windows must pass before the workflow publishes those downloads. Both Mac builds must pass before they are attached to the same release with SHA256SUMS-macOS.txt. Existing release tags are never overwritten. Choose the appropriate architecture and verify each download with its checksum file.
 
 ## Source guide
 

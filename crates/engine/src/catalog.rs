@@ -15,6 +15,8 @@ pub struct Track {
     pub genre: Option<String>,
     /// Seconds. Zero indicates that duration is unknown.
     pub duration: f64,
+    /// True when the player must use a network connection to play this track.
+    pub remote: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
@@ -156,6 +158,12 @@ impl Catalog {
         if autoplay {
             excluded.extend(state.queue.iter().map(|entry| &entry.id));
         }
+        // Only continue streaming after the listener has chosen a stream.
+        // A local queue and the daily mix must work without connectivity.
+        let streaming = autoplay
+            && state
+                .current()
+                .is_some_and(|entry| self.tracks.iter().any(|t| t.id == entry.id && t.remote));
         let mut artists: HashMap<&str, i32> = HashMap::new();
         let mut genres: HashMap<&str, i32> = HashMap::new();
         let mut candidates = Vec::new();
@@ -174,7 +182,7 @@ impl Catalog {
             if let Some(genre) = track.genre.as_deref().filter(|v| !v.is_empty()) {
                 *genres.entry(genre).or_default() += signal;
             }
-            if !excluded.contains(&track.id) {
+            if !excluded.contains(&track.id) && (!track.remote || streaming) {
                 candidates.push((track, signal));
             }
         }

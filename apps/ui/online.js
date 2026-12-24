@@ -28,12 +28,12 @@ function libraryResults(m){
     const playing=m.current.id===t.id&&m.playing
     return `<div class="netrow playable ${playing?'current':''}">
       <button class="songHit" data-act="netListen" data-val="${i}" aria-label="${playing?'Pause':'Play'} ${esc(t.title)}">
-       ${cover(t)}<span class="caption"><strong>${esc(t.title)}</strong><small>${esc(t.artist)} · ${t.demo?'Nova Sessions':t.remote?'Online':'On device'}${t.duration?' · '+clock(t.duration):''}</small></span>
+       ${cover(t)}<span class="caption"><strong>${esc(t.title)}</strong><small>${esc(t.artist)} · ${t.demo?'Nova Sessions':t.publicDomain?'Musopen':t.remote?'Online':'On device'}${t.duration?' · '+clock(t.duration):''}</small></span>
       </button>
       ${ib('netNext','Play next','CornerDownRight',i)}${ib('netListen',playing?'Pause':'Play',playing?'Pause':'Play',i,'play')}
     </div>`
   }).join('')
-  const empty=librarySearch.scope==='cloud'&&!cloud?'Connect a folder or playlist to stream your music.':'No playable files match. Connect more music or change the filter.'
+  const empty=librarySearch.scope==='cloud'&&!cloud?'Connect a folder or playlist to stream your music.':'No playable songs found. Try Chopin, Mozart or Grieg, or connect your own music.'
   return `<div class="playable-head"><div class="chips">${picker}</div>${tracks.length?pill('Mix','Shuffle','Shuffle'):''}</div>${rows||'<p class="netnotice">'+empty+'</p>'}
     ${tracks.length>librarySearch.limit?pill('ShowSongs','Show more','ChevronDown'):''}`
 }
@@ -47,7 +47,8 @@ function drawLibrary(m){
 }
 function libraryTools(m,report=true){
   if(n.saving)return '<div class="actions netnotice" role="status">'+esc(n.stopping?'Finishing current song…':n.progress)+pill('StopSave','Stop','X')+'</div>'
-  const offline=librarySearch.scope==='cloud'&&playable(m).some(t=>t.id.startsWith('net-'))?pill('Save','Save offline','Download'):''
+  const eligible=librarySearch.scope==='cloud'?playable(m).filter(t=>t.id.startsWith('net-')):[]
+  const offline=eligible.length>0&&eligible.length<=100?pill('Save','Save offline','Download'):''
 
   if(n.scan)return `<div class="actions netnotice" role="status">${esc(n.scan)}${pill('StopScan','Cancel','X')}</div>`
   return `<div class="actions librarytools">${pill('Setup','Connect library','FolderPlus','index') + b('import','Import files','Plus','pill outline') + (n.root?pill('Refresh','Refresh','RefreshCw'):'') + offline}</div>
@@ -56,7 +57,7 @@ function libraryTools(m,report=true){
 
 function description(){
   switch(n.source){
-    case 'songs':return 'Play from this device and your connected music library.'
+    case 'songs':return 'Stream public-domain music or play your own files. No sign-in needed.'
     case 'catalog':return 'Search iTunes metadata. Nova plays matching files from your library.'
     case 'spotify':return n.account.spotify?'Find Spotify tracks and playlists. Play matching copies here.':'Connect Spotify or import your library JSON to match your files.'
     case 'youtube':return n.account.youtube?'Find YouTube music videos and play matching songs in your library.':'Add a YouTube Data API key to browse music videos and playlists.'
@@ -208,7 +209,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
     if(selected.length>100)return toast('Narrow the search to 100 songs or fewer')
     n.selected=selected
     const count=selected.filter(t=>!m.tracks.some(x=>x.savedFrom===t.id)).length
-    modal('Save offline',`<div class="netsetup"><p>Save ${selected.length} songs in order. ${count} files need downloading. Each can be up to 256 MiB. Keep Nova open and only save music you have permission to copy.</p>
+    modal('Save offline',`<div class="netsetup"><p>Save ${selected.length} ${selected.length===1?'song':'songs'} in order. ${count} ${count===1?'file needs':'files need'} downloading. Each can be up to 256 MiB. Keep Nova open and only save music you have permission to copy.</p>
       ${input('offlineName','Playlist name',n.draft.trim().slice(0,90)||'Offline mix','','text','maxlength="100"')}
       ${pill('StartSave','Save playlist','Download','','primary')}</div>`)
   }
@@ -226,7 +227,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
         },()=>n.stopping)
       if(result.ids.length)await apply('create',{name,ids:result.ids})
       const skipped=queue.length-result.ids.length
-      n.report=(n.stopping?'Stopped. ':'')+'Saved '+result.ids.length+' of '+queue.length+' songs'+(skipped?' · '+(result.reason||'Run again to continue'):'')
+      n.report=(n.stopping?'Stopped. ':'')+'Saved '+result.ids.length+' of '+queue.length+(queue.length===1?' song':' songs')+(skipped?' · '+(result.reason||'Run again to continue'):'')
       toast(n.report)
     }finally{n.saving=false;paint()}
   }
@@ -254,7 +255,10 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
         librarySearch.scope='all';tab('songs')
         return toast('No exact match. Choose your file or connect a library.')
       }
-      case 'netFromSearch':n.draft=m.query.trim().slice(0,200);tab('catalog');return n.draft?load({method:'catalog',q:n.draft}):$('#netQuery')?.focus()
+      case 'netBrowse':case 'netFromSearch':
+        n.draft=act==='netBrowse'?'':m.query.trim().slice(0,200)
+        librarySearch.scope='cloud';librarySearch.limit=20;tab('songs')
+        return $('#netQuery')?.focus({preventScroll:true})
       case 'netSettings':return modal('Music connections', ['spotify','youtube','personal','listenbrainz'].map(key=>{
         if(key==='listenbrainz')return b(n.account.listenbrainz?'netDisconnect':'netSetup',n.account.listenbrainz?'Disconnect ListenBrainz':'Connect ListenBrainz','AudioLines','navlink',key)
         const on=n.account[key]||(key==='spotify'&&n.account.pending)

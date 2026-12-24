@@ -293,3 +293,21 @@ fn randomized_transport_preserves_index_and_identity_invariants() {
         session = Some(state);
     }
 }
+
+#[test]
+fn streaming_is_searchable_but_never_starts_after_a_local_queue() {
+    let tracks = json!([
+        {"id":"local","title":"Demo"},
+        {"id":"remote","remote":true,"title":"Morning Mood","artist":"Grieg"}
+    ]);
+    let start = run(
+        json!({"tracks":tracks,"query":"grieg morning","action":{"type":"play","ids":["local"],"index":0}}),
+    );
+    assert_eq!(start["results"], json!(["remote"]));
+    assert_eq!(start["picks"], json!(["local"]));
+    let end = run(
+        json!({"tracks":tracks,"state":start["state"],"action":{"type":"next","ended":true,"autoplay":true}}),
+    );
+    assert_eq!(end["stopped"], true);
+    assert_eq!(end["state"]["queue"].as_array().unwrap().len(), 1);
+}

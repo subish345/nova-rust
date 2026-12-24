@@ -1,6 +1,7 @@
 import {options,ordered} from './appearance.js'
 import {icon as I,logo} from './icons.js'
 import {mixes,esc as e,clock,presets} from './model.js'
+import {recordings,recordCover} from './recordings.js'
 import {android} from './bridge.js'
 export const $=s=>document.querySelector(s)
 export const btn=(act,label,icon='',cls='',value='',size=19,fill=false)=>`<button class="${cls}" data-act="${act}" data-val="${e(value)}" aria-label="${e(label)}" title="${e(label)}">${icon?I(icon,size,fill):''}${cls.includes('only')?'':'<span>'+e(label)+'</span>'}</button>`
@@ -11,7 +12,7 @@ const band=(name,end='')=>`<div class="band"><h2>${e(name)}</h2>${end}</div>`
 export const input=(key,label,value='',placeholder='',type='text',extra='')=>`<label class="input">${label}<input id="${key}" type="${type}" value="${e(value)}" placeholder="${e(placeholder)}" ${extra}></label>`
 const range=(name,value,min,max,step,label='')=>`<input aria-label="${label||name}" type="range" data-range="${name}" min="${min}" max="${max}" step="${step}" value="${value}" style="--pct:${(value-min)/(max-min)*100}%">`
 const section=(title,body)=>`<section class="shelf">${band(title)}${body}</section>`
-export const cover=(t,cls='')=>t?.art?`<img class="cover ${cls}" alt="" src="${e(t.art)}" loading="lazy">`:`<span class="cover fallback ${cls}">${I('Music2',24)}</span>`
+export const cover=(t,cls='')=>t?.publicDomain?recordCover(t,cls):t?.art?`<img class="cover ${cls}" alt="" src="${e(t.art)}" loading="lazy">`:`<span class="cover fallback ${cls}">${I('Music2',24)}</span>`
 export const brand=`<button class="brand" data-act="page" data-val="home">${logo}Nova</button>`
 const nameplate=t=>`<span class="caption"><strong>${e(t.title)}</strong><small>${e(t.artist)}</small></span>`
 const count=ids=>ids.length+' track'+(ids.length===1?'':'s')
@@ -98,18 +99,19 @@ function hero(m){
   m.lists.mix=a.ids
   return `<section class="hero slide${m.mix}" style="background-image:linear-gradient(90deg,rgba(12,5,26,.68),transparent 82%),url('${a.art}')">
     <div class="feature">${I('AudioLines',19)} Featured mix</div><h1>${a.name}</h1><p>${a.description}</p>
-    <div class="actions">${b('track','Play mix','Play','pill mainplay','mix:0',17)}${ib('saveMix','Save as playlist','Plus','','glass',21)}</div>
+    <div class="actions">${b('track','Play mix','Play','pill mainplay','mix:0',17)}${ib('saveMix','Save as playlist','Plus','','glass',21)}${b('netBrowse','Play online','Radio','pill glass','',17)}</div>
     <div class="dots">${mixes.map((a,i)=>ib('slide',a.name,'Equal',i,i===m.mix?'selected':'')).join('')}</div>
   </section>`
 }
 const allBtn=(target='library',name='View all')=>b('page',name,'ChevronRight','textbtn',target,17)
 function home(m){
-  const mine=m.tracks.filter(t=>!t.demo).reverse().map(t=>t.id)
+  const mine=m.tracks.filter(t=>!t.demo&&!t.publicDomain).reverse().map(t=>t.id)
   const picks=[...new Set([...mine.slice(0,3),...m.tracks.map(t=>t.id)])].slice(0,6)
   const recent=[...new Set(m.state.history)].slice(0,8)
   const p=m.settings
   const showRecent=p.recent&&recent.length
   return (p.featured?hero(m):'')+(p.quick?`<section class="shelf">${band('Quick picks',allBtn())}${cards(m,picks,'quick')}</section>`:'')+
+    (p.onlineShelf?`<section class="shelf">${band('Stream in Nova',b('netBrowse','Browse all','ChevronRight','textbtn','',17))}${cards(m,recordings.slice(0,6).map(t=>t.id),'radio')}</section>`:'')+
     (showRecent||p.daily?`<section class="shelf">${band(showRecent?'Recently played':'Your daily mix',allBtn(showRecent?'history':'explore'))}${rows(m,showRecent?recent:m.picks.slice(0,6))}</section>`:'')||
     empty('House','Home is clear','Choose what appears here in Settings.',b('page','Settings','Settings','pill primary','settings')) 
 }
@@ -126,7 +128,8 @@ const chips=(action,options,selected)=>`<div class="chips">${options.map(([key,l
 const heading=(name,end='')=>`<div class="heading"><h1>${e(name)}</h1><div class="actions">${end}</div></div>`
 const playBtns=slot=>b('track','Play','Play','pill primary',slot+':0',16)+ib('random','Shuffle play','Shuffle',slot,'round',18)
 function library(m){
-  const play=m.tab==='tracks'&&m.tracks.length
+  const own=m.tracks.filter(t=>!t.publicDomain)
+  const play=m.tab==='tracks'&&own.length
   let body
   switch(m.tab){
     case 'playlists':body=`<div class="groups">${b('create','New playlist','Plus','group')}${m.state.playlists.map(l=>`<button class="group" data-act="page" data-val="${l.id}">${cover(m.get(l.tracks[0]))}<span class="caption"><strong>${e(l.name)}</strong><small>${count(l.tracks)}</small></span></button>`).join('')}</div>`;break
@@ -134,8 +137,8 @@ function library(m){
       const local=m.tracks.filter(t=>!t.demo&&!t.remote).map(t=>t.id)
       body=local.length?rows(m,local):empty('FileMusic','Your music, here','Choose files on this device to get started.',addMusic);break
     }
-    case 'tracks':body=rows(m,ordered(m.tracks,m.settings.sort,m.state.counts).map(t=>t.id));break
-    default:body=groups(m,m.tab)
+    case 'tracks':body=rows(m,ordered(own,m.settings.sort,m.state.counts).map(t=>t.id));break
+    default:body=groups({tracks:own},m.tab)
   }
   return heading('Your library',(play?playBtns('main'):'')+ib('importMenu','Add music','Plus','','round'))+
     chips('tab',[['tracks','Songs'],['album','Albums'],['artist','Artists'],['playlists','Playlists'],['local','Local files']],m.tab)+body
@@ -160,9 +163,9 @@ function player(m){
   const t=m.current
   const focus=`<div class="albumFocus">${cover(t)}<div class="band"><div><h2>${e(t.title)}</h2><button class="artist" data-act="artist" data-val="${e(t.artist)}">${e(t.artist)}</button></div>${like(m,t.id)}</div>${m.settings.showFormat?'<div class="nowFormat">'+e([t.format||'Audio',m.status.rate?m.status.rate+' Hz':'',m.status.channels?m.status.channels+' ch':''].filter(Boolean).join(' · '))+'</div>':''}${seek(m)}${controls(m)}</div>`
   const lyric=m.page==='lyrics'
-  let content=lyric?(m.lines.length?`<div class="lyrics ${m.settings.lyricsSync&&m.lines[0]?.timed?'timed':''}">${m.lines.map((l,i)=>`<button dir="auto" data-act="line" data-val="${i}" class="line">${l.words.length?l.words.map(w=>`<span data-ms="${w.ms}">${e(w.text)}</span>`).join(''):e(l.text||'♪')}${l.background?'<small>'+e(l.background.text)+'</small>':''}</button>`).join('')}</div>`:empty('MicVocal',t.demo?'Instrumental':'No lyrics attached','Import synced LRC, TTML or a plain text file.',b('lyrics','Open lyrics','Folder','pill soft'))):
+  let content=lyric?(m.lines.length?`<div class="lyrics ${m.settings.lyricsSync&&m.lines[0]?.timed?'timed':''}">${m.lines.map((l,i)=>`<button dir="auto" data-act="line" data-val="${i}" class="line">${l.words.length?l.words.map(w=>`<span data-ms="${w.ms}">${e(w.text)}</span>`).join(''):e(l.text||'♪')}${l.background?'<small>'+e(l.background.text)+'</small>':''}</button>`).join('')}</div>`:empty('MicVocal',t.demo||t.publicDomain?'Instrumental':'No lyrics attached','Import synced LRC, TTML or a plain text file.',b('lyrics','Open lyrics','Folder','pill soft'))):
   `<div class="facts">${band('Track details',ib('currentMenu','Track options','Ellipsis'))}
-    ${[['Album',t.album],['Genre',t.genre||'—'],['Source',t.demo?'Nova Sessions':t.remote?'HTTPS':t.downloaded?'Download':'Local file'],['Format',t.format||'Auto'],['Decoder',m.status.rate?m.status.rate+' Hz · '+m.status.channels+' ch':'System player'],['Output',m.status.outputRate?m.status.outputRate+' Hz · Shared':'System default']].map(([k,v])=>`<div class="setting">${k}<span>${e(v)}</span></div>`).join('')}
+    ${[['Album',t.album],['Genre',t.genre||'—'],['Source',t.demo?'Nova Sessions':t.publicDomain?'Musopen · Public domain':t.remote?'HTTPS':t.downloaded?'Download':'Local file'],['Format',t.format||'Auto'],['Decoder',m.status.rate?m.status.rate+' Hz · '+m.status.channels+' ch':'System player'],['Output',m.status.outputRate?m.status.outputRate+' Hz · Shared':'System default']].map(([k,v])=>`<div class="setting">${k}<span>${e(v)}</span></div>`).join('')}
   <div class="actions">${b('page','Sound','SlidersVertical','pill soft','sound')}${b('timer',m.status.timer?'Timer on':'Sleep timer','Timer','pill soft')}</div></div>`
   return `${m.settings.playerStyle==='artwork'&&t.art?'<div class="nowBackdrop">'+cover(t)+'</div>':''}<div class="playerHead">${ib('back','Back','ChevronDown')}<strong>${lyric?'Lyrics':'Now playing'}</strong><div class="actions">${m.settings.showRoom?ib('page','Listen together','Users','room'):''}${ib('currentMenu','Track options','Ellipsis','','smallOnly')}${ib('page','Queue','ListMusic','queue')}</div></div>
   <div class="full">${focus}<section class="right">${content}</section></div>
@@ -206,12 +209,12 @@ function settings(m){
       sw('showRoom','Listen Together shortcut')+(android?sw('hideStatus','Hide status bar in player'):sw('hideVolume','Hide volume slider')))}
     ${panel('Lyrics','MicVocal',pick('lyricsSize','Text size')+pick('lyricsAlign','Alignment')+sw('lyricsSync','Follow timed lyrics')+sw('lyricsBlur','Blur inactive lines')+
       '<div class="setting">Timing offset<div class="actions">'+ib('offset','Earlier by 100 ms','SkipBack','-100')+'<button data-act="offset" data-val="0" title="Reset timing">'+p.offset+' ms</button>'+ib('offset','Later by 100 ms','SkipForward','100')+'</div></div>')}
-    ${panel('Home and library','Library',pick('sort','Song order')+sw('featured','Featured mix')+sw('quick','Quick picks')+sw('recent','Recently played')+sw('daily','Daily mix')+sw('saveQueries','Remember local searches')+b('eraseQueries','Clear search history','Trash2','navlink'))}
+    ${panel('Home and library','Library',pick('sort','Song order')+sw('featured','Featured mix')+sw('quick','Quick picks')+sw('onlineShelf','Stream in Nova')+sw('recent','Recently played')+sw('daily','Daily mix')+sw('saveQueries','Remember local searches')+b('eraseQueries','Clear search history','Trash2','navlink'))}
     ${panel('Playback and sources','Headphones',tab('Sound and playback','SlidersVertical','sound')+sw('autoplay','Autoplay similar tracks')+
       (android?sw('wifiOnly','Download only on Wi-Fi')+sw('stopRemoved','Stop when app is dismissed'):'')+
       b('netSettings','Music connections','Radio','navlink')+b('importMenu','Music sources','FolderPlus','navlink')+tab('Listening stats','ChartNoAxesColumn','stats'))}
     ${panel('Profile','UserRound',input('name','Display name',p.name,'Your name','text','maxlength="32"')+b('name','Save name','Check','pill primary')+tab('Listen together','Users','room')+
-      '<p>Nova 0.3.0 · '+(android?'Android':'Desktop')+'<br>Online searches go to the selected service. Rooms share track details and playback timing. ListenBrainz sharing is optional.</p>')}
+      '<p>Nova 0.3.1 · '+(android?'Android':'Desktop')+'<br>Play now searches on this device. Streaming a Musopen recording connects to Wikimedia Commons. Provider searches go to the selected service. Rooms share track details and playback timing. ListenBrainz sharing is optional.</p>')}
     </div>`
 }
 
@@ -238,9 +241,9 @@ export function content(m) {
     case 'library':return library(m)
     case 'explore':return heading('Explore',b('page','Online','Radio','pill primary','online'))+section('Browse by genre',groups(m,'genre'))+band('Your daily mix',playBtns('main'))+rows(m,m.picks)
     case 'more':return heading('More')+[['Explore','Compass','explore'],['History','History','history'],['Downloads','Download','downloads'],['Play queue','ListMusic','queue'],['Sound','SlidersVertical','sound'],['Listen together','Users','room'],['Statistics','ChartNoAxesColumn','stats'],['Settings','Settings','settings']].map(a=>tab(...a)).join('')
-    case 'search':return heading('Search',b('netFromSearch','Search online','Radio','pill primary'))+chips('field',[['all','All'],['title','Songs'],['artist','Artists'],['album','Albums'],['genre','Genres']],m.field)+
+    case 'search':return heading('Search',b('netFromSearch','Play online','Radio','pill primary'))+chips('field',[['all','All'],['title','Songs'],['artist','Artists'],['album','Albums'],['genre','Genres']],m.field)+
       (!m.query&&m.settings.searches.length?section('Recent searches',chips('query',m.settings.searches.map(s=>[s,s]),'')):'')+
-      (m.results.length?rows(m,m.results):empty('SearchX','No matches','Try a different title or add some music.',addMusic))
+      (m.results.length?rows(m,m.results):empty('SearchX','No matches','Try Mozart or Chopin, or add your own songs.',addMusic))
     case 'sound':return sound(m)
     case 'settings':return settings(m)
     case 'lyrics':case 'player':return player(m)

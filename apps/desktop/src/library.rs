@@ -227,6 +227,7 @@ impl Library {
         fs::create_dir_all(&dir).map_err(|_| "Couldn't open Downloads")?;
         let client = reqwest::blocking::Client::builder()
             .https_only(true)
+            .user_agent("NovaMusic/0.3.1 (https://github.com/subish345/nova-rust)")
             .timeout(Duration::from_secs(300))
             .build()
             .map_err(|_| "Could not start download")?;

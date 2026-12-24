@@ -6,6 +6,7 @@ import {android,native,engine} from './bridge.js'
 import {demo,defaults,initialQueue,forEngine,cleanLink,publicTrack,match,timeLine,clock,esc,mixes,presets} from './model.js'
 import {cover,renderShell,renderPlayer,content,$,btn as b,ib,input} from './views.js'
 import {onlineController,onlineInput,onlineView} from './online.js'
+import {recordings,offlineCopy,playableQueue} from './recordings.js'
 import {Party} from './party.js'
 import QRCode from 'qrcode'
 
@@ -127,8 +128,7 @@ function remember(){
   }
 }
 function tracksForNative(){
-  return m.state.queue.map(({id})=>{
-    const {src,duration,title,album,artist,art}=m.get(id)
+  return playableQueue(m.state.queue,m.tracks,m.byId).map(({id,src,duration,title,album,artist,art})=>{
     return {id,src,duration,title,artist,album,...(android?{art}:{})}
   })
 }
@@ -185,7 +185,7 @@ async function transport(type,params={}){
       if(!m.room.playback?.track)return shareQueue(true)
       return party.command(m.playing?'pause':'play',{positionMs:Math.round(m.pos*1000)})
     }
-    if(!s.queue.length)return transport('play',{ids:m.tracks.map(t=>t.id),index:0})
+    if(!s.queue.length)return transport('play',{ids:m.tracks.filter(t=>!t.remote).map(t=>t.id),index:0})
     if(!started&&!m.playing){await apply('select',{index:s.index});started=true}
     change++
     if(!loaded||m.status.ended)await loadQueue(m.status.ended?0:m.pos,true)
@@ -229,7 +229,9 @@ async function poll(){
     const was=m.status,now=performance.now()
     if(data.error&&data.error!==was.error)toast(data.error)
     let redraw=m.playing!==data.playing||m.page==='player'&&data.rate!==was.rate
-    if(data.src&&m.get(m.state.queue[data.index]?.id)?.src!==data.src){
+    const expected=m.get(m.state.queue[data.index]?.id)
+    if(data.src&&expected?.src!==data.src&&
+       !(expected?.remote&&m.tracks.some(t=>t.savedFrom===expected.id&&t.src===data.src))){
       const t=m.tracks.find(t=>t.src===data.src)
       if(!t)return
       await apply('play',{ids:[t.id],index:0})
@@ -270,7 +272,7 @@ function menu(t,slot='',index=-1){
     (index>0?item('earlier','Move up','ArrowUp',index):'')+
     (index+1<m.lists.main.length?item('later','Move down','ArrowDown',index):'')+
     item('drop','Remove from playlist','Trash2',index):'')+
-    (!t.demo?item('forget','Remove from library','Trash2'):''))
+    (!t.demo&&!t.publicDomain?item('forget','Remove from library','Trash2'):''))
 }
 function linkForm(url=''){
   modal('Stream audio',input('url','Direct HTTPS audio link',url,'https://…','url')+input('title','Track name','','Optional')+
@@ -290,10 +292,11 @@ async function addTracks(tracks,play=false){
   if(play)await transport('play',{ids:tracks.map(t=>t.id),index:0})
   else{m.tab=tracks.some(t=>t.remote)?'tracks':'local';go('library');toast('Added '+tracks.length+' track'+(tracks.length===1?'':'s'))}
 }
-async function download(url,title){
+async function download(url,title,source){
+  if(source&&m.tracks.some(t=>t.savedFrom===source.id))return go('downloads')
   toast('Downloading audio…')
   const t=await native('download',{url,title,wifiOnly:m.settings.wifiOnly})
-  if(t){await addTracks([t]);go('downloads');toast('Saved for offline listening')}
+  if(t){await addTracks([source?offlineCopy(t,source):t]);go('downloads');toast('Saved for offline listening')}
 }
 const online=onlineController({m,render,modal,go,toast,apply,addTracks,transport,mergeTracks})
 async function action(act,v){
@@ -315,7 +318,7 @@ async function action(act,v){
     case 'field':m.field=v;await apply();break
     case 'query':m.query=v;$('#search').value=v;await apply();break
     case 'track':
-      if(slot==='quick'&&m.playing&&list[+num]===m.current.id)return transport('toggle')
+      if((slot==='quick'||slot==='radio')&&m.playing&&list[+num]===m.current.id)return transport('toggle')
       return transport('play',{ids:list,index:+num})
     case 'random':return transport('play',{ids:list,shuffle:true})
     case 'select':case 'remove':return transport(act,{index:+v})
@@ -366,7 +369,7 @@ async function action(act,v){
     case 'importMenu':return modal('Add music',item('import','Choose audio files','FileMusic')+item('scan',android?'Scan device music':'Add a folder','FolderPlus')+item('netTab','Connect my online files','Folder','personal')+item('link','Stream or download a link','Link2'))
     case 'import':case 'scan':return addTracks(await native(act))
     case 'link':return linkForm()
-    case 'saveRemote':return download(m.chosen.src,m.chosen.title)
+    case 'saveRemote':return download(m.chosen.src,m.chosen.title,m.chosen)
     case 'download':case 'stream':{
       const url=cleanLink($('#url').value)
       const title=$('#title').value.trim()||'Online track'
@@ -483,6 +486,7 @@ async function boot(){
     m.tracks=[...demo.map(t=>({...t,lyrics:saved.tracks?.find(s=>s.id===t.id)?.lyrics})),...(saved.tracks||[]).filter(t=>!t.demo&&!t.remote)]
     m.state=saved.state||initialQueue();m.pos=saved.position||0
   }
+  m.tracks.push(...recordings)
   m.reindex()
   await apply()
   if(!m.state.queue.length){m.state={...m.state,...initialQueue()};await apply()}

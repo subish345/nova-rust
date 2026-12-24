@@ -1,4 +1,5 @@
-// Only files already selected by the listener participate. Catalog identifiers
+import {offlineCopy} from './recordings.js'
+// Search playable files and the public-domain collection. Provider identifiers
 // never double as a playable URL. Unicode marks are retained outside Latin text.
 const words=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/([a-z])\p{M}+/gu,'$1')
   .replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim()
@@ -11,7 +12,7 @@ export function songIndex(tracks){
   return (query,scope='all')=>{
     const q=words(query),parts=q.split(' ')
     return entries.filter(({t,text})=>(scope==='all'||(scope==='cloud'?t.remote:!t.remote))&&parts.every(w=>text.includes(w)))
-      .map(({t,title,artist})=>({t,score:(q?(title===q?80:title.startsWith(q)?55:artist===q?50:artist.startsWith(q)?35:title.includes(q)?25:0):0)+(t.demo?0:t.remote?2:1)}))
+      .map(({t,title,artist})=>({t,score:(q?(title===q?80:title.startsWith(q)?55:artist===q?50:artist.startsWith(q)?35:title.includes(q)?25:0):0)+(t.demo?0:t.publicDomain?1:t.remote?3:2)}))
       .sort((a,b)=>b.score-a.score).map(x=>x.t)
   }
 }
@@ -44,7 +45,7 @@ export async function collectLibrary(root,read,progress,cancelled){
   return {songs:[...unique.values()],skipped,limited}
 }
 
-// Queue only files selected from an authorized personal library. Each success
+// Queue only files selected from an authorized library or the public-domain collection. Each success
 // is committed separately, so retries can re-use already downloaded copies.
 export async function downloadQueue(songs,tracks,download,commit,progress,stopped){
   const saved=new Map(tracks.filter(t=>t.savedFrom&&!t.remote).map(t=>[t.savedFrom,t.id]))
@@ -58,7 +59,7 @@ export async function downloadQueue(songs,tracks,download,commit,progress,stoppe
       try{
         const file=await download(song)
         if(!file?.id||file.remote)throw Error('Download unavailable')
-        const copy={...file,title:song.title,artist:song.artist,album:song.album,savedFrom:song.id}
+        const copy=offlineCopy(file,song)
         await commit(copy)
         saved.set(song.id,copy.id)
       }catch(error){reason=String(error.message||error);break}

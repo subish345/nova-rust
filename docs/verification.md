@@ -1,4 +1,11 @@
-# Nova 0.3.0 verification
+# Nova 0.3.1 verification
+
+## 0.3.1 local checks
+
+- 58 Rust tests including optional codec, muted playback and live catalog checks, 22 JavaScript tests and 5 Android instrumentation tests passed. Rust formatting, Clippy, Android lint and APK verification passed.
+- In the packaged Linux app, searching for Mountain King and selecting the result started streaming. The offline playlist action saved the MP3. On Linux and the Android API 35 emulator, searching for Chopin nocturnes and selecting a result started playback in Nova. The Android media session reported an advancing position. Smoke tests used muted audio.
+- Automated checks cover all 299 metadata entries, direct MP3 host restrictions, search, queue resolution after a download and preventing an automatic transition from local listening to streaming. Live playback was sampled. File availability may change.
+- Windows was cross-compiled locally. Mac packaging requires GitHub-hosted Mac runners or a local Mac. Physical Android hardware, the Windows and Mac interfaces and authenticated provider accounts were not exercised in this round.
 
 ## 0.3.0 local checks
 

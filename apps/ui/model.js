@@ -16,7 +16,7 @@ export const mixes=[
   {name:'Slow Current',description:'A quieter mix of soft keys and warm textures.',art:demo[4].art,ids:[ids[4],ids[5],ids[0]]},
   {name:'In Transit',description:'Pulse, bass and a little forward motion.',art:demo[1].art,ids:[ids[1],ids[3],ids[2]]}
 ]
-export const defaults={name:'',volume:.65,speed:1,gains:[0,0,0,0,0],crossfade:0,spatial:false,autoplay:true,...looks,searches:[],landing:'home',sort:'added',featured:true,quick:true,recent:true,daily:true,saveQueries:true,wifiOnly:false,stopRemoved:false}
+export const defaults={name:'',volume:.65,speed:1,gains:[0,0,0,0,0],crossfade:0,spatial:false,autoplay:true,...looks,searches:[],landing:'home',sort:'added',featured:true,onlineShelf:true,quick:true,recent:true,daily:true,saveQueries:true,wifiOnly:false,stopRemoved:false}
 export const presets={Flat:[0,0,0,0,0],Bass:[6,3,0,0,1],Vocal:[-3,-1,4,3,0],Bright:[-1,0,1,3,5],Warm:[3,2,1,-1,-2]}
 export const clock=s=>Math.floor((s||0)/60)+':'+String(Math.floor((s||0)%60)).padStart(2,'0')
 export const html=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -31,7 +31,10 @@ export function initialQueue(){
   return {queue:mixes[0].ids.map((id,i)=>({id,key:'q'+(i+1)})),index:0}
 }
 export function forEngine(tracks){
-  return tracks.map(({id,title,artist,album,genre,duration})=>({id,title,artist,album,genre,duration}))
+  const saved=new Set(tracks.filter(t=>!t.remote&&t.savedFrom).map(t=>t.savedFrom))
+  return tracks.map(({id,title,artist,album,genre,duration,remote})=>({
+    id,title,artist,album,genre,duration,remote:Boolean(remote)&&!saved.has(id)
+  }))
 }
 export function publicTrack(t){
   // Never send a path, URL or image to the room server.

@@ -1,12 +1,20 @@
 # Online music in Nova
 
-**Online → Play now** filters your playable songs as you type. Search stays on the device. All combines local, sample and connected songs. Online selects remote files. Device selects local copies. Play starts an in-app queue of up to 200 results. The arrow beside each track queues it next.
+**Online → Play now** filters your playable songs as you type. Search stays on the device. All combines local files, samples, public-domain recordings and connected songs. Online selects remote files. Device selects local copies. Play starts an in-app queue of up to 200 results. The arrow beside each track queues it next.
 
 **Connect library** indexes your HTTPS share for the current session. The scanner follows folders returned by WebDAV up to 80 folders and 3,000 tracks, with 500 items per folder or playlist. Use an M3U or XSPF playlist to provide artist and title metadata. For simple files use filenames such as `Artist - Title.flac`. Refresh adds newly discovered tracks. Restart Nova to drop all session links. Use **Files** for one-folder browsing.
 
-**Online → Catalog** and the library’s **Search online** button send a query to the [iTunes search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) for public metadata. Catalog and provider results offer Play when Nova finds an authorized file using title, artist, version and duration when available. Find a copy searches your own collection. No music service app or website opens during playback. A provider account alone does not give Nova the audio.
+**Online → Catalog** sends a query to the [iTunes search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) for public metadata. Catalog and provider results offer Play when Nova finds an authorized file using title, artist, version and duration when available. Find a copy searches your own collection. No music service app or website opens during playback. A provider account alone does not give Nova the audio.
 
 Service connections are optional. Nova keeps keys and tokens in memory for the app process. Disconnect from **Settings → Music connections**. Android can keep its playback service running after you leave the screen. Provider web sessions use your browser or the provider's app.
+
+## Built-in recordings
+
+**Play online** opens the searchable collection in Nova. Type **Grieg**, **Chopin nocturne** or **Goldberg Variations**, then tap a song. Use the Online filter to save a narrowed selection of up to 100 tracks as an offline playlist. Nova prefers an existing download on subsequent plays. Hide the extra home row in **Settings → Home and library → Stream in Nova**.
+
+The 299 recordings come from the [Musopen Kickstarter Project](https://commons.wikimedia.org/wiki/Category:Musopen_Kickstarter_Project) and [Set Chopin Free](https://commons.wikimedia.org/wiki/Category:Set_Chopin_Free). The app ships an index. Playing or downloading a recording uses Wikimedia Commons' MP3 transcode over HTTPS. No account, provider API key or web player is involved. The host receives normal connection information, including the listener’s IP address. Availability and buffering depend on the host and network.
+
+Each entry in [the index](../apps/ui/recordings.json) includes the composer, performer and Wikimedia Commons page number. Open `https://commons.wikimedia.org/?curid=PAGE` using that number for the original file description, credits and rights details. [In the Hall of the Mountain King](https://commons.wikimedia.org/?curid=155121287) is one example. The [metadata importer](../scripts/recordings.py) selects only FLAC sources marked Public domain, pd and Copyrighted=False with an HTTPS MP3 derivative. Review changes to the collection and its rights before shipping a new index.
 
 ## Spotify
 

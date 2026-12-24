@@ -43,6 +43,7 @@ final class Transfers {
                 connection.setUseCaches(false);
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(12000);
+                connection.setRequestProperty("User-Agent", PlaybackService.AGENT);
                 connection.setReadTimeout(20000);
                 connection.setRequestProperty("Accept", "audio/*, application/octet-stream");
                 int code = connection.getResponseCode();

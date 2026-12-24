@@ -334,3 +334,23 @@ dialog .navlink{color:var(--text);margin-top:4px;padding:10px 8px}
   .playerHead{margin-bottom:0}
   .facts .actions [data-act=timer]{display:none}
 }
+
+/* Musopen sleeves scale from a queue thumbnail to the full player. */
+.recordArt{background:
+  radial-gradient(circle closest-side,#161127 0 3%,hsl(var(--h) 95% 83%) 3.5% 26%,transparent 27%),
+  radial-gradient(circle closest-side,transparent 76%,#17072630 78%,transparent 83%),
+  radial-gradient(ellipse at 84% 91%,hsl(calc(var(--h) + 52) 80% 54%),transparent 57%),
+  radial-gradient(ellipse at 12% 5%,hsl(var(--h) 93% 82%),transparent 72%),hsl(var(--h) 66% 20%)}
+.recordArt:before{content:"";position:absolute;inset:11%;border-radius:50%;background:
+  radial-gradient(circle closest-side,#161127 0 4%,hsl(var(--h) 95% 83%) 5% 33%,transparent 34%),
+  repeating-radial-gradient(circle closest-side,#150d26ad 0 2%,#110a24a3 3% 4%),
+  conic-gradient(from var(--tilt),#151028,#eee,#171226 36%,#fff9b4,#140525);box-shadow:0 5px 16px #17062f45}
+.hero .pill.glass{width:auto;border-radius:30px;background:#1c142d6b}
+@media(max-width:500px){
+  .hero .actions{gap:6px;flex-wrap:nowrap}
+  .hero .pill{padding:0 12px;font-size:12px;height:38px;gap:5px}
+}
+@media(max-width:375px){
+  .hero .pill{padding:0 9px}
+  .hero .pill.glass svg{display:none}
+}

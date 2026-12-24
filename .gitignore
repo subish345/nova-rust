@@ -17,3 +17,5 @@
 /out/
 /Nova-macOS-*/
 /Nova-macOS-*.zip
+
+__pycache__/

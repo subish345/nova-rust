@@ -10,6 +10,9 @@ import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
@@ -21,6 +24,7 @@ import java.util.List;
 /** Service owns the decoder, audio focus and timers even while the Activity is stopped. */
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class PlaybackService extends MediaLibraryService {
+    static final String AGENT = "NovaMusic/0.3.1 (https://github.com/subish345/nova-rust)";
     private static PlaybackService active;
     static Player current() { return active != null ? active.player : null; }
     private ExoPlayer player;
@@ -37,7 +41,10 @@ public final class PlaybackService extends MediaLibraryService {
 
     @Override public void onCreate() {
         super.onCreate();
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setUserAgent(AGENT);
+        DefaultDataSource.Factory data = new DefaultDataSource.Factory(this, http);
         player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(data))
                 .setAudioAttributes(new AudioAttributes.Builder()
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build(), true)
                 .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build();
