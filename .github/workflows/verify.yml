@@ -1,9 +1,9 @@
 name: Nova Rust • Test and build
 on:
   push:
-    branches: [nova-rust]
+    branches: ['**']
   pull_request:
-    branches: [nova-rust]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -120,7 +120,7 @@ jobs:
           path: Nova-Android.apk
           if-no-files-found: error
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/nova-rust' && contains(github.event.head_commit.message, '[release]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
     needs: [desktop, android]
     runs-on: ubuntu-24.04
     permissions:
@@ -140,11 +140,11 @@ jobs:
         run: |
           set -euo pipefail
           version="$(jq -r .version apps/desktop/tauri.conf.json)"
-          tag="nova-rust-v$version"
+          tag="v$version"
           git archive --format=zip --prefix=Nova/ -o packages/Nova-Source.zip HEAD
           cd packages
           test -s Nova-Android.apk
           tar -tzf Nova-Linux-x64.tar.gz > /dev/null
           for p in Nova-Windows-x64.zip Nova-macOS-Apple-Silicon.zip Nova-macOS-Intel.zip Nova-Source.zip; do unzip -tq "$p"; done
           sha256sum Nova-* > SHA256SUMS.txt
-          gh release create "$tag" ./* --target "$GITHUB_SHA" --title "Nova Rust $version" --latest=false --notes-file ../docs/release.md
+          gh release create "$tag" ./* --target "$GITHUB_SHA" --title "Nova Rust $version" --latest --notes-file ../docs/release.md

@@ -25,7 +25,7 @@ Use the Online filter to play a remote copy or save selected search results as a
 
 ![Play now](docs/screenshots/linux-direct.png)
 
-[Download versioned builds](https://github.com/subish345/nova/releases/tag/nova-rust-v0.3.0) · [Builds and tests](https://github.com/subish345/nova/actions?query=branch%3Anova-rust) · [Android playback](docs/screenshots/android-direct.png)
+[Download versioned builds](https://github.com/subish345/nova-rust/releases/latest) · [Builds and tests](https://github.com/subish345/nova-rust/actions/workflows/verify.yml) · [Android playback](docs/screenshots/android-direct.png)
 
 **Settings → Appearance** applies Classic, Glass, Black or Ash across the app. Change accents, choose a system, dark or light mode and adjust font, motion, glass blur and row density. Reset style keeps your library and sound preferences. Customize the player, timed lyrics, startup page, song order and home sections below. Android also supports Wi-Fi checks when downloads start, a hidden player status bar and stopping playback when the task is dismissed.
 
@@ -90,7 +90,7 @@ The optional desktop audio tests require a working default audio output and an a
 
 ## GitHub Actions
 
-The Rust edition lives on the `nova-rust` branch to keep the earlier project independent. Pushes and pull requests to that branch run tests and build release packages. For a new version, update the app versions and Android version code before including `[release]` in the head commit message. After all builds succeed, the workflow creates a GitHub Release tagged with the desktop version. Existing release tags are never overwritten. Use the appropriate architecture and verify the files against SHA256SUMS.txt.
+Nova Rust has its own repository. Pushes to any branch and pull requests to `main` run tests and build release packages. For a new version, update the app versions and Android version code before including `[release]` in the head commit message on `main`. After all builds succeed, the workflow creates a GitHub Release tagged with the desktop version. Existing release tags are never overwritten. Use the appropriate architecture and verify the files against SHA256SUMS.txt.
 
 ## Source guide
 
