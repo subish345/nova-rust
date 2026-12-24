@@ -83,8 +83,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - name: Prepare Android SDK
+        run: |
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$manager" --licenses >/dev/null || true
+          "$manager" 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          test -x "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
@@ -144,4 +148,3 @@ jobs:
           for p in Nova-Windows-x64.zip Nova-macOS-Apple-Silicon.zip Nova-macOS-Intel.zip Nova-Source.zip; do unzip -tq "$p"; done
           sha256sum Nova-* > SHA256SUMS.txt
           gh release create "$tag" ./* --target "$GITHUB_SHA" --title "Nova Rust $version" --latest=false --notes-file ../docs/release.md
-

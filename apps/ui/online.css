@@ -66,3 +66,21 @@
 .netfilter{display:flex;gap:9px;align-items:center;margin:13px 0}
 .netfilter .search{flex:1}
 .netfilter .pill{padding:0 14px}
+.librarytools{margin:14px 0}
+.playable-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 5px}
+.playable-head .chips{margin:0;min-width:0;flex:1}
+.netrow.playable{padding:9px 8px;flex-wrap:nowrap;gap:10px}
+.playable .songHit{flex:1;min-width:0;gap:14px;justify-content:flex-start}
+.playable .cover{width:48px;height:48px;object-fit:cover;flex-shrink:0;border-radius:10px}
+.playable.current .caption strong{color:var(--violet)}
+.playable .play{height:38px;width:38px}
+#playableRows{padding-bottom:16px}
+@media(max-width:720px){
+  .playable-head>.pill span{display:none}
+  .playable-head>.pill{width:37px;height:37px;padding:0}
+  .playable-head .chips{margin:0}
+  .librarytools .pill{padding:0 12px;font-size:12px}
+  .netrow.playable{gap:4px;padding-inline:0}
+  .playable .songHit{gap:10px}
+  .playable .cover{height:42px;width:42px}
+}

@@ -10,20 +10,26 @@ Nova is a music player for Android and desktop. Open **After Hours** to try the 
 
 | Platform | How to run |
 | --- | --- |
-| Linux x86-64 | Open the executable `Nova-Linux` or run `./Nova-Linux` from its folder. If a copy loses its executable permission, run `chmod +x Nova-Linux`. The build uses the installed GTK 3, WebKitGTK 4.1, ALSA and desktop file portal. It was built and tested on Fedora 45. |
+| Linux x86-64 | Open the executable `Nova-Linux` or run `./Nova-Linux` from its folder. If a copy loses its executable permission, run `chmod +x Nova-Linux`. The GitHub Linux archive contains the player named `Nova`. The build uses the installed GTK 3, WebKitGTK 4.1, ALSA and desktop file portal. It was built and tested on Fedora 45. |
 | Android 8 or later | Open `Nova-Android.apk` on the phone. This preview is debug signed and installs as `io.nova.music.dev`. See [Android instructions](apps/android/README.md) for rebuilding, signing and testing. |
-| Windows x64 | Unzip the entire `Nova-Windows.zip` folder and start `Nova.exe`. Keep `WebView2Loader.dll` beside it. The computer needs the Microsoft Edge WebView2 Runtime. The executable is unsigned and has not been run on Windows. |
-| macOS | On a Mac with Xcode command line tools, Rust and Node.js 24, run `bash Build-Mac.command` in the unzipped source. It builds a local app and ZIP for the current architecture. There is no Mac binary in this release. |
+| Windows x64 | Unzip the entire Windows archive and start `Nova.exe`. Keep `WebView2Loader.dll` beside it. The computer needs the Microsoft Edge WebView2 Runtime. The executable is unsigned and has not been run on Windows. |
+| macOS | On a Mac with Xcode command line tools, Rust and Node.js 24, run `bash Build-Mac.command` in the unzipped source. It builds a local app and ZIP for the current architecture. The macOS app bundles use local ad hoc signatures. |
 
 No signup, API key or server is needed to play local music. The base application ID is `io.nova.music`. The sample artist names are fictional labels for original instrumental tracks generated for Nova with Sound.
 
-## New in this preview
+## Search and play inside Nova
 
-**Online → Songs** searches without a key. Choose Spotify or YouTube Music to open the service. **Online → My files** streams your own WebDAV or M3U collection in Nova. See [online setup](docs/online.md) for provider connections, Spotify JSON import, public YouTube playlists, ListenBrainz and limits.
+Choose **Online → Play now**. Type a title, artist, album or genre. Select a result to play it without leaving Nova. The six included samples work immediately. Import your music or choose **Connect library** to search your own WebDAV folders, M3U and XSPF playlists over HTTPS.
+
+Use the Online filter to play a remote copy or save selected search results as an offline playlist. Catalog, Spotify and YouTube results identify matching files you can play. A catalog entry alone supplies no audio. See [setup and privacy](docs/online.md).
+
+![Play now](docs/screenshots/linux-direct.png)
+
+[Download versioned builds](https://github.com/subish345/nova/releases/tag/nova-rust-v0.3.0) · [Builds and tests](https://github.com/subish345/nova/actions?query=branch%3Anova-rust) · [Android playback](docs/screenshots/android-direct.png)
 
 **Settings → Appearance** applies Classic, Glass, Black or Ash across the app. Change accents, choose a system, dark or light mode and adjust font, motion, glass blur and row density. Reset style keeps your library and sound preferences. Customize the player, timed lyrics, startup page, song order and home sections below. Android also supports Wi-Fi checks when downloads start, a hidden player status bar and stopping playback when the task is dismissed.
 
-[Linux settings](docs/screenshots/linux-settings.png) · [Android settings](docs/screenshots/android-settings.png) · [Linux search](docs/screenshots/linux-online.png) · [Android search](docs/screenshots/android-online.png)
+[Linux settings](docs/screenshots/linux-settings.png) · [Android settings](docs/screenshots/android-settings.png) · [Linux search](docs/screenshots/linux-direct.png) · [Android search](docs/screenshots/android-direct.png)
 
 ## Using Nova
 
@@ -81,6 +87,10 @@ NOVA_SERVER_BIN="$PWD/target/release/nova-party-server" npm --prefix apps/ui tes
 ```
 
 The optional desktop audio tests require a working default audio output and an audio fixture directory. See [verification](docs/verification.md) for the exact commands.
+
+## GitHub Actions
+
+The Rust edition lives on the `nova-rust` branch to keep the earlier project independent. Pushes and pull requests to that branch run tests and build release packages. For a new version, update the app versions and Android version code before including `[release]` in the head commit message. After all builds succeed, the workflow creates a GitHub Release tagged with the desktop version. Existing release tags are never overwritten. Use the appropriate architecture and verify the files against SHA256SUMS.txt.
 
 ## Source guide
 

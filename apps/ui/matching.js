@@ -27,6 +27,8 @@ export function matcher(tracks){
   return song=>{
     const choices=(index.get(identity(song))||[]).filter(t=>!song.ms||!t.duration||Math.abs(song.ms-1000*t.duration)<=3000)
     if(choices.length===1)return choices[0]
+    const offline=choices.filter(t=>t.savedFrom&&choices.some(x=>x.id===t.savedFrom))
+    if(choices.length===2&&offline.length===1)return offline[0]
     const album=fold(song.album)
     const exact=choices.filter(t=>album&&fold(t.album)===album)
     if(exact.length===1)return exact[0]

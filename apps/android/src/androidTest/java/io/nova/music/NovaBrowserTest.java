@@ -29,7 +29,8 @@ public final class NovaBrowserTest {
         assertFalse(status.getBoolean("youtube"));
         JSONObject link = new JSONObject(Native.online(new JSONObject().put("method", "open")
                 .put("provider", "youtube").put("q", "A & B").toString()));
-        assertEquals("https://music.youtube.com/search?q=A+%26+B", link.getString("launch"));
+        assertFalse(link.has("launch"));
+        assertTrue(link.has("error"));
         assertTrue(new JSONObject(Native.online("{\"method\":\"personal\",\"url\":\"http://invalid/\"}")).has("error"));
     }
 

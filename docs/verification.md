@@ -1,4 +1,13 @@
-# Nova 0.2.0 verification
+# Nova 0.3.0 verification
+
+## 0.3.0 local checks
+
+- 57 Rust tests, including the optional audio, six-format and live metadata checks, 19 JavaScript tests and 5 Android instrumentation tests passed. Formatting, Clippy, Android lint and APK verification completed. Android was tested on an API 35 x86-64 emulator.
+- A temporary HTTPS server served Nova’s included samples. On Linux the player indexed the M3U session, found a song by title and played it directly. Offline save created a two-track playlist without writing the test server address to the library. On Android a search for a bundled song started playback inside the app. Tests cover scoped XSPF parsing, duplicate files, cancellation, failed folder access, search and offline retry.
+- The local Windows build is cross-compiled. No physical handset, live subscriber account, Windows desktop or Mac desktop was used for interactive checks. Check the GitHub Actions run for native runner results. The earlier preview reports below describe the older versions. The external playback buttons in 0.2.0 were removed.
+
+[Linux direct playback](screenshots/linux-direct.png) · [Android direct playback](screenshots/android-direct.png)
+
 
 ## 0.2.0 checks
 

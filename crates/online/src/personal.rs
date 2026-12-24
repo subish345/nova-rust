@@ -4,7 +4,8 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use percent_encoding::percent_decode_str;
 use std::collections::HashSet;
 
-const INVALID: &str = "Use an HTTPS WebDAV folder or M3U playlist without embedded credentials.";
+const INVALID: &str =
+    "Use an HTTPS WebDAV folder or M3U / XSPF playlist without embedded credentials.";
 fn safe(u: &Url) -> bool {
     u.scheme() == "https"
         && u.username().is_empty()
@@ -118,12 +119,61 @@ fn list(parent: &Url, body: &str, m3u: bool) -> Result<Value> {
     items.truncate(500);
     Ok(json!({"items":items,"truncated":truncated}))
 }
+fn xspf(parent: &Url, body: &str) -> Result<Value> {
+    let doc = roxmltree::Document::parse_with_options(
+        body,
+        roxmltree::ParsingOptions {
+            nodes_limit: 100000,
+            ..Default::default()
+        },
+    )
+    .map_err(|_| "Unable to read XSPF playlist.")?;
+    let mut items = Vec::new();
+    for track in doc.descendants().filter(|n| n.has_tag_name("track")) {
+        let field = |name: &str| {
+            track
+                .children()
+                .find(|n| n.has_tag_name(name))
+                .and_then(|n| n.text())
+                .map(str::trim)
+                .unwrap_or_default()
+        };
+        let ms = field("duration").parse::<u64>().unwrap_or(0).min(86400000);
+        let location = field("location");
+        if location.is_empty() {
+            continue;
+        }
+        let Some(mut item) = child(parent, location, false, "", ms) else {
+            continue;
+        };
+        for (tag, key) in [
+            ("title", "title"),
+            ("creator", "artist"),
+            ("album", "album"),
+        ] {
+            if !field(tag).is_empty() {
+                item[key] = json!(field(tag).chars().take(200).collect::<String>())
+            }
+        }
+        items.push(item);
+        if items.len() > 500 {
+            break;
+        }
+    }
+    let truncated = items.len() > 500;
+    items.truncate(500);
+    Ok(json!({"items":items,"truncated":truncated}))
+}
+
 pub(super) fn browse(raw: &str) -> Result<Value> {
     let mut u = Url::parse(raw).map_err(|_| INVALID)?;
     if !safe(&u) || u.as_str().len() > 4096 {
         return Err(INVALID);
     }
     let path = u.path().to_lowercase();
+    if path.ends_with(".xspf") {
+        return xspf(&u, &send(Request::get(u.as_str()).body(String::new()))?);
+    }
     let playlist = path.ends_with(".m3u") || path.ends_with(".m3u8");
     let request = if playlist {
         Request::get(u.as_str()).body(String::new())
@@ -146,6 +196,21 @@ pub(super) fn browse(raw: &str) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn xspf_uses_scoped_sources_and_metadata() {
+        let u = Url::parse("https://files.example/mix/list.xspf").unwrap();
+        let page=xspf(&u,r#"<playlist xmlns="http://xspf.org/ns/0/"><trackList>
+          <track><location>song.flac</location><title>Demo</title><creator>A &amp; B</creator><duration>90000</duration></track>
+          <track><location>../private.mp3</location></track>
+          <track><location>https://other.example/asset.mp3</location></track></trackList></playlist>"#).unwrap();
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert_eq!(page["items"][0]["duration"], 90);
+        assert_eq!(page["items"][0]["artist"], "A & B");
+        assert_eq!(
+            page["items"][0]["src"],
+            "https://files.example/mix/song.flac"
+        );
+    }
     #[test]
     fn playlist_is_scoped_and_parses_labels() {
         let root = Url::parse("https://files.example/set/list.m3u").unwrap();

@@ -28,10 +28,10 @@ See [online setup and privacy](online.md) for service boundaries, session storag
 
 | Area | Delivered | Remaining from the brief |
 | --- | --- | --- |
-| Library and discovery | Local import, folder or MediaStore scanning, tags, artwork, filtered search, playlists, history, counts, daily ranking offline samples, online metadata, Spotify playlist matching and import, public YouTube playlists, read-only WebDAV and M3U | Personalized YouTube Music, external provider modules, SMB, WebDAV login and upload |
+| Library and discovery | Local import, folder or MediaStore scanning, tags, artwork, filtered search, playlists, history, counts, daily ranking offline samples, online metadata, Spotify playlist matching and import, public YouTube playlists, recursive read-only WebDAV, M3U and XSPF | Personalized YouTube Music, external provider modules, SMB, WebDAV login and upload |
 | Playback | Native Android and desktop playback, queue edits, local autoplay, speed, EQ, sleep timer, desktop crossfade and stereo widening | Beat analysis, model-based AutoMix, loudness matching, silence detection, exclusive output, native USB DAC driver, DSD/DST and FFmpeg fallback |
 | Lyrics | Local plain text, LRC, enhanced LRC, timed TTML subset, word highlighting, background lines and timed seek | Provider lookup, translation and sharing |
-| Offline | Manual HTTPS file downloads and local library persistence | Background playlist synchronization, persistent LRU stream cache, offline adaptive playlists, cloud backup and restore |
+| Offline | Manual HTTPS downloads, resumable playlist batches and local library persistence | Background playlist synchronization, persistent LRU stream cache, offline adaptive playlists, cloud backup and restore |
 | Listen Together | Self-hosted REST and WebSockets, queue and playback synchronization, QR invite, room code, host lock and kick | Physical multi-device latency tests, guaranteed background synchronization and hosted infrastructure |
 | Platform | Android media notification, media browsing, widgets, tile, file intents, system/light/dark modes, four surface styles, lyric and player customization, ListenBrainz, desktop shell | Cast, full localization, selectable icons, Last.fm, presence UI, Discord and signed updates |
 | Distribution | Android preview APK and Linux and Windows x64 release builds | Publisher signing, installers, macOS validation and store publication. Web and browser extensions were outside the chosen targets. |

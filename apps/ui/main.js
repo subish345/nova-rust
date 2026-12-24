@@ -277,12 +277,16 @@ function linkForm(url=''){
   '<p>Play a public audio file for this session, or download up to 256 MiB for offline listening. Use links you have permission to play and save.</p><div class="actions">'+
   b('stream','Play','Play','pill primary')+b('download','Download','Download','pill soft')+'</div>')
 }
-async function addTracks(tracks,play=false){
+async function mergeTracks(tracks){
   if(!tracks?.length)return
   const byId=new Map(m.byId)
   for(const t of tracks)byId.set(t.id,t)
   m.tracks=[...byId.values()];m.reindex()
   await apply();dirty()
+}
+async function addTracks(tracks,play=false){
+  if(!tracks?.length)return
+  await mergeTracks(tracks)
   if(play)await transport('play',{ids:tracks.map(t=>t.id),index:0})
   else{m.tab=tracks.some(t=>t.remote)?'tracks':'local';go('library');toast('Added '+tracks.length+' track'+(tracks.length===1?'':'s'))}
 }
@@ -291,7 +295,7 @@ async function download(url,title){
   const t=await native('download',{url,title,wifiOnly:m.settings.wifiOnly})
   if(t){await addTracks([t]);go('downloads');toast('Saved for offline listening')}
 }
-const online=onlineController({m,render,modal,go,toast,apply,addTracks,transport})
+const online=onlineController({m,render,modal,go,toast,apply,addTracks,transport,mergeTracks})
 async function action(act,v){
   const p=m.settings,s=m.state
   if(dialog.open&&act!=='close')dialog.close()
@@ -424,7 +428,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('input',e=>{
   const el=e.target,key=el.dataset.range
-  if(el.id==='netQuery')onlineInput(el.value)
+  if(el.id==='netQuery')onlineInput(el.value,m)
   if(el.id==='search'){
     m.query=el.value;m.limit=100
     if(m.page!=='search')go('search')

@@ -76,24 +76,6 @@ fn offset(args: &Value) -> Result<usize> {
             .ok_or("Start a new search to see more."),
     }
 }
-fn external(a: &Value) -> Result<Value> {
-    let link = match text(&a["provider"]) {
-        "spotify" if spotify::valid_id(text(&a["track"])) => {
-            format!("https://open.spotify.com/track/{}", text(&a["track"]))
-        }
-        "spotify" => format!(
-            "https://open.spotify.com/search/{}",
-            percent_encoding::utf8_percent_encode(query(a)?, percent_encoding::NON_ALPHANUMERIC)
-        ),
-        "youtube" => {
-            Url::parse_with_params("https://music.youtube.com/search", &[("q", query(a)?)])
-                .unwrap()
-                .to_string()
-        }
-        _ => return Err("Unknown music service."),
-    };
-    Ok(json!({"launch":link}))
-}
 fn catalog(a: &Value) -> Result<Value> {
     let start = offset(a)?;
     let mut u = Url::parse("https://itunes.apple.com/search").unwrap();
@@ -200,7 +182,6 @@ pub fn request(a: &Value) -> Result<Value> {
         }
         "listenKey" => listens::connect(text(&a["key"])),
         "scrobble" => listens::submit(a),
-        "open" => external(a),
         "catalog" => catalog(a),
         "youtubeKey" => {
             let key = text(&a["key"]);
@@ -238,20 +219,10 @@ pub fn dispatch(input: &str) -> String {
 mod tests {
     use super::*;
     #[test]
-    fn external_targets_are_fixed() {
+    fn playback_never_launches_a_provider() {
         for provider in ["spotify", "youtube"] {
-            let link = external(&json!({"provider":provider,"q":"A & B /?x=a#b 日本語"})).unwrap();
-            let u = Url::parse(text(&link["launch"])).unwrap();
-            assert!(matches!(
-                u.host_str(),
-                Some("open.spotify.com" | "music.youtube.com")
-            ));
-            assert!(u.fragment().is_none());
-            if provider == "youtube" {
-                assert_eq!(u.query_pairs().count(), 1);
-            }
+            assert!(request(&json!({"method":"open","provider":provider,"q":"song"})).is_err());
         }
-        assert!(external(&json!({"provider":"bad","q":"anything"})).is_err());
     }
     #[test]
     fn music_metadata_has_no_audio() {
