@@ -1,0 +1,35 @@
+# Nova 0.2.0 verification
+
+## 0.2.0 checks
+
+- 53 default Rust tests, two additional desktop audio tests and one opt-in live public metadata search passed. Cargo formatting and Clippy passed. All 15 JavaScript tests passed, including offline matching, export parsing, appearance and scrobbling logic.
+- Linux and Android API 35 returned live song results. The Linux test intercepted both external search URLs before opening a browser. A temporary loopback HTTPS server served Nova’s original samples, an M3U and a WebDAV listing. The Linux player advanced through both streams with a silent output device. The test share address was absent from the saved library.
+- Android imported two of three test items from a Spotify-format JSON file and excluded the wrong artist. The Glass selection survived relaunch on both tested platforms. Five Android instrumented tests passed with foreground audio focus. The debug APK retained its earlier signing certificate. Signature, ZIP and 16 KiB native alignment checks passed for all three ABIs. Lint reported zero errors and 13 warnings.
+- Windows x64 cross-build and loader inspection passed. No Windows runtime or Mac was available. The Mac packaging script passed Bash syntax checking only.
+- Live Spotify OAuth, keyed YouTube API, ListenBrainz submission and real remote shares were not tested. No provider music was fetched or played. These checks do not establish store readiness or full parity with the master brief.
+
+## Earlier 0.1.0 baseline
+
+| Check | Result |
+| --- | --- |
+| Cargo formatting, locked workspace check and Clippy with warnings denied | Passed |
+| Rust tests | 45 default tests passed. The two opt-in desktop tests also passed when run separately, for 47 total. |
+| JavaScript tests | Eight passed, including real two-client room synchronization against a locally launched Rust server. |
+| Linux x86-64 | Release compiled and launched on Fedora 45 using a separate display and a temporary library. Checked the home screen, featured mix playback, search, queue, likes, playlist saving, sound controls and creation of a local room with QR invite. |
+| Native desktop output | A muted CPAL test advanced playback through the system endpoint. Decode and seek checks used MP3, WAV, FLAC, Opus, Ogg Vorbis and M4A/AAC files derived from the included music. |
+| Android | Four instrumented tests passed on a disposable Android API 35 x86-64 emulator. The tests cover the native bridge, media browser, accepted source schemes, playback, seek, queue advance and timer. Manual checks included portrait, landscape, search, playlist edits, scanning, playback during rotation, notification and media controls. |
+| Android packaging | Debug, optimized benchmark and unsigned release variants built. The delivered debug APK passes APK Signature Scheme v2, ZIP alignment and native ELF alignment checks for arm64-v8a, armeabi-v7a and x86_64. All JNI libraries have at least 16 KiB PT_LOAD alignment. |
+| Android lint | Zero errors and 13 warnings. Ten relate to attributes used on later Android versions. The other three flag ChromeOS ABI detection, the exported media service and backup settings. The APK was independently checked for x86-64, and the service gates external controllers. Revisit the warnings before store submission. |
+| Windows x64 | Cross-compiled GNU release app and room server on Linux. Checked executable format and imports, including the x64 WebView2 loader bundled in the ZIP. No Windows runtime test. |
+
+The native audio callback, resampling, duplicate queue identity, undo, enhanced lyric timing, invalid input, clock offset, stale frame rejection and host policies have automated coverage. The screenshots were captured from the running native app and Android emulator.
+
+To run the two opt-in Rust tests, place six local recordings named `sample.wav`, `sample.flac`, `sample.opus`, `sample.ogg`, `sample.m4a` and `sample.mp3` in a fixture directory. Use recordings with more than two seconds of non-silent audio. The native test opens the default device at zero volume.
+
+```sh
+NOVA_CODEC_FIXTURES=/path/to/fixtures cargo test --locked -p nova-desktop -- --ignored --test-threads=1
+```
+
+## Limits
+
+No physical Android handset, Android Auto head unit, external DAC, Windows machine or Mac was used. External media servers, third-party accounts, optional AI providers, production TLS deployment and room synchronization across real networks have not been verified. Network playback and download compatibility depend on the format and server. A local room test exercises timing and messages, not end-to-end acoustic alignment. The UI records listening time by polling the native player, so background playback while the UI is suspended can be undercounted. No benchmark for very large libraries was performed. The Linux executable uses the system's shared libraries. Rebuild it on the target distribution if its ABI differs.

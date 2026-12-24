@@ -1,0 +1,97 @@
+# Nova 0.3.0
+
+Nova is a music player for Android and desktop. Open **After Hours** to try the six included instrumentals, or choose **Add music** to play your own files. The library, playlists, lyrics and sound controls work offline. Listen Together is optional.
+
+[Android home](docs/screenshots/android-home.png) · [Android player](docs/screenshots/android-player.png) · [Detailed test results and limits](docs/verification.md)
+
+![Nova on Linux](docs/screenshots/linux-home.png)
+
+## Start here
+
+| Platform | How to run |
+| --- | --- |
+| Linux x86-64 | Open the executable `Nova-Linux` or run `./Nova-Linux` from its folder. If a copy loses its executable permission, run `chmod +x Nova-Linux`. The build uses the installed GTK 3, WebKitGTK 4.1, ALSA and desktop file portal. It was built and tested on Fedora 45. |
+| Android 8 or later | Open `Nova-Android.apk` on the phone. This preview is debug signed and installs as `io.nova.music.dev`. See [Android instructions](apps/android/README.md) for rebuilding, signing and testing. |
+| Windows x64 | Unzip the entire `Nova-Windows.zip` folder and start `Nova.exe`. Keep `WebView2Loader.dll` beside it. The computer needs the Microsoft Edge WebView2 Runtime. The executable is unsigned and has not been run on Windows. |
+| macOS | On a Mac with Xcode command line tools, Rust and Node.js 24, run `bash Build-Mac.command` in the unzipped source. It builds a local app and ZIP for the current architecture. There is no Mac binary in this release. |
+
+No signup, API key or server is needed to play local music. The base application ID is `io.nova.music`. The sample artist names are fictional labels for original instrumental tracks generated for Nova with Sound.
+
+## New in this preview
+
+**Online → Songs** searches without a key. Choose Spotify or YouTube Music to open the service. **Online → My files** streams your own WebDAV or M3U collection in Nova. See [online setup](docs/online.md) for provider connections, Spotify JSON import, public YouTube playlists, ListenBrainz and limits.
+
+**Settings → Appearance** applies Classic, Glass, Black or Ash across the app. Change accents, choose a system, dark or light mode and adjust font, motion, glass blur and row density. Reset style keeps your library and sound preferences. Customize the player, timed lyrics, startup page, song order and home sections below. Android also supports Wi-Fi checks when downloads start, a hidden player status bar and stopping playback when the task is dismissed.
+
+[Linux settings](docs/screenshots/linux-settings.png) · [Android settings](docs/screenshots/android-settings.png) · [Linux search](docs/screenshots/linux-online.png) · [Android search](docs/screenshots/android-online.png)
+
+## Using Nova
+
+- **Your library** groups music by song, artist and album. Choose files, select a desktop folder, or scan Android's music library. Imports generally point to the original files. Keep those files accessible. Android scanning requires permission.
+- **Find and save** with the search box, heart button and track options menu. Choose **Add to playlist** to create a list or append a song. Each playlist entry can be moved or removed independently. The plus on a featured mix saves it as a playlist.
+- **Play queue** supports duplicates, reordering, play next, removal, shuffle and undo. Use drag and drop on desktop or the arrows on any device. **Keep current** removes all other entries. **History** shows recently started songs and listening statistics.
+- **Now playing** opens from the small cover. Tap **Lyrics** to import a UTF-8 LRC, enhanced LRC, TTML or text file up to 1 MiB. Select a timed line to seek. On desktop, Nova also looks for embedded lyrics or a matching `.lrc` or `.ttml` beside a track.
+- **Sound** includes a five-band EQ, presets, speed and a sleep timer. Desktop also has an adjustable equal-power crossfade up to 12 seconds and stereo widening. Desktop speed changes pitch. Output uses the OS mixer. The information panel reports application formats only.
+- **Stream or download a link** accepts direct HTTPS audio files you have permission to use. Live links are session-only. Keep the app open during downloads, which are limited to 256 MiB each. Removing a track from the library leaves its file in place.
+- **Desktop shortcuts** include Space for playback, left and right arrows to seek five seconds, Ctrl/Cmd K to search and Escape to go back.
+
+## Listen Together
+
+Every participant needs a matching copy of the track. The server coordinates playback and exchanges track metadata and display names. It does not transmit audio. All six demo tracks are included in every app build.
+
+For a single-computer test, open a terminal in the folder containing the Linux server and run
+
+```sh
+JAM_ALLOWED_ORIGINS='tauri://localhost,http://tauri.localhost,https://tauri.localhost' ./Nova-Server-Linux
+```
+
+On Windows, open PowerShell in the extracted folder and run
+
+```powershell
+$env:JAM_ALLOWED_ORIGINS = 'tauri://localhost,http://tauri.localhost,https://tauri.localhost'
+.\Nova-Server.exe
+```
+
+Open **Listen together** in Nova, enter `http://127.0.0.1:8000` and a name, then create a room. A phone or another computer needs a reachable HTTPS server with WebSocket support. See the [server guide](crates/party-server/README.md) before deploying. No hosted service is provisioned. Sessions are held in memory and disappear on restart.
+
+## Build from source
+
+The workspace uses Rust stable, Cargo, Node 24 and npm. Rust 1.100.1, Node 24.20.0 and JDK 21 were used for this build. Install the development packages for GTK 3, WebKitGTK 4.1, ALSA, Wayland and a C/C++ compiler on Linux. Install the MSVC C++ build tools and WebView2 on Windows. On macOS use Xcode Command Line Tools. The shared UI is packaged into both native apps and uses the host bridge.
+
+Run the following from the folder containing this README.
+
+```sh
+npm --prefix apps/ui ci
+npm --prefix apps/ui run build
+cargo build --locked --release -p nova-desktop -p nova-party-server
+```
+
+The executables are in `target/release` as `nova` and `nova-party-server`, with `.exe` on Windows. For a GNU Windows build, include the x64 WebView2 loader shipped by the pinned webview2-com-sys crate alongside the app. The desktop source uses Tauri 2. The project includes a CI matrix for native Linux, Windows, macOS and the Android build. The remote workflow has not been run.
+
+For Android, follow [the native build guide](apps/android/README.md). Use the `build-native.sh` step before Gradle. No signing key, personal library or server secrets are included.
+
+### Checks
+
+```sh
+cargo fmt --all -- --check
+cargo check --locked --workspace
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+NOVA_SERVER_BIN="$PWD/target/release/nova-party-server" npm --prefix apps/ui test
+```
+
+The optional desktop audio tests require a working default audio output and an audio fixture directory. See [verification](docs/verification.md) for the exact commands.
+
+## Source guide
+
+| Path | Responsibility |
+| --- | --- |
+| `crates/engine` | Shared Rust queue, library ranking, search, playback history, playlist state, timing parsers and LRC export |
+| `apps/ui` | Local responsive UI, navigation, media controls, typed JSON operations and Listen Together client |
+| `apps/desktop` | Tauri host, native dialogs, metadata, private app data, downloads, decoding, resampling, DSP and audio output |
+| `apps/android` | JNI bridge, Android WebView, Media3 session, file access, Keystore, widgets, intents and Quick Settings |
+| `crates/online` | Catalog, Spotify, YouTube, ListenBrainz, WebDAV and M3U clients |
+| `crates/party-server` | Axum REST and WebSocket server, sync math, queue edits, presence and optional server-side recommendation endpoint |
+| `docs` | Source analysis, design, coverage, screenshots, asset provenance and notices |
+
+Read [architecture and scope](docs/architecture.md) for behavior, remaining work and the comparison of the two reference archives. The [artwork notes](docs/artwork.md) include image prompts and paths. Nova application source is provided under GPL-3.0-or-later. See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY.md).

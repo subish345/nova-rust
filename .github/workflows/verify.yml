@@ -1,0 +1,147 @@
+name: Nova Rust • Test and build
+on:
+  push:
+    branches: [nova-rust]
+  pull_request:
+    branches: [nova-rust]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, name: Linux-x64}
+          - {os: windows-latest, name: Windows-x64}
+          - {os: macos-15, name: macOS-Apple-Silicon}
+          - {os: macos-15-intel, name: macOS-Intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libwayland-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}-desktop
+      - run: npm --prefix apps/ui ci
+      - run: npm --prefix apps/ui run build
+      - if: runner.os == 'Linux'
+        run: cargo fmt --all -- --check
+      - run: cargo test --release --workspace --locked
+      - if: runner.os == 'Linux'
+        run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
+      - run: cargo build --release --workspace --locked
+      - name: Interface and two-client playback tests
+        shell: bash
+        run: |
+          exe=nova-party-server
+          if [ "$RUNNER_OS" = Windows ]; then exe=nova-party-server.exe; fi
+          NOVA_SERVER_BIN="$(node -p "require('path').resolve('target/release/$exe')")" npm --prefix apps/ui test
+      - name: Package desktop
+        shell: bash
+        run: |
+          mkdir -p out
+          if [ "$RUNNER_OS" = macOS ]; then
+            bash Build-Mac.command --package-only
+            mv Nova-macOS-*.zip "out/Nova-${{ matrix.name }}.zip"
+          else
+            python scripts/package.py
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Nova-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/android/native
+      - run: npm --prefix apps/ui ci
+      - run: npm --prefix apps/ui run build
+      - working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          ./build-native.sh
+          ./gradlew assembleDebug assembleDebugAndroidTest lintDebug --stacktrace
+          ./verify-apk.sh
+          cp build/outputs/apk/debug/Nova-debug.apk ../../Nova-Android.apk
+      - name: Enable the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test the packaged app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/test-android.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Nova-Android
+          path: Nova-Android.apk
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/nova-rust' && contains(github.event.head_commit.message, '[release]')
+    needs: [desktop, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: Nova-*
+          merge-multiple: true
+          path: packages
+      - name: Verify packages and publish a versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version apps/desktop/tauri.conf.json)"
+          tag="nova-rust-v$version"
+          git archive --format=zip --prefix=Nova/ -o packages/Nova-Source.zip HEAD
+          cd packages
+          test -s Nova-Android.apk
+          tar -tzf Nova-Linux-x64.tar.gz > /dev/null
+          for p in Nova-Windows-x64.zip Nova-macOS-Apple-Silicon.zip Nova-macOS-Intel.zip Nova-Source.zip; do unzip -tq "$p"; done
+          sha256sum Nova-* > SHA256SUMS.txt
+          gh release create "$tag" ./* --target "$GITHUB_SHA" --title "Nova Rust $version" --latest=false --notes-file ../docs/release.md
+

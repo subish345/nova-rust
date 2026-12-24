@@ -1,0 +1,12 @@
+{
+  "productName": "Nova",
+  "identifier": "io.nova.music",
+  "version": "0.3.0",
+  "build": { "frontendDist": "../ui/dist", "beforeBuildCommand": "npm --prefix ../ui run build" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{"title":"Nova","width":1380,"height":900,"minWidth":360,"minHeight":360,"backgroundColor":"#101014","dragDropEnabled":false}],
+    "security": {"csp":"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https: wss: http://127.0.0.1:* ws://127.0.0.1:*"}
+  },
+  "bundle": {"active": true, "targets":"all","icon":["icons/icon.png","icons/icon.ico"],"category":"Music","shortDescription":"Local music, sound controls and synchronized listening"}
+}

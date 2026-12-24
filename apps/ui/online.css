@@ -1,0 +1,68 @@
+.nethero{position:relative;overflow:hidden;border-radius:22px;background:radial-gradient(ellipse 70% 200% at 100% 115%,#503682,transparent 90%),linear-gradient(110deg,#211b2f,#2c2149);padding:30px 34px;margin:18px 0 22px;color:#f7f5ff}
+.nethero h2{font-size:clamp(23px,2.4vw,34px);margin-bottom:18px}
+.nethero p{font-size:13px;color:#cdc5e1;max-width:min(75%,600px);margin-top:14px}
+.nethero .outline{border-color:#9987c4;color:white}
+.nethero .primary{background:#bb9eff;color:#211331}
+.rings{height:106px;width:106px;display:grid;place-items:center;position:absolute;right:9%;top:50%;transform:translateY(-50%);background:#241839;color:#b4f598;border-radius:50%;z-index:0;pointer-events:none;box-shadow:0 0 0 15px #a981ff1f,0 0 0 16px #c9afff36,0 0 0 36px #b993ff18,0 0 0 37px #bb9aff4a,0 0 0 63px #b991ff14,0 0 0 64px #b897ff36,0 0 0 91px #bf91ff0d,0 0 0 92px #c4acff2a,0 0 0 123px #cfbcff08,0 0 0 124px #c4acff16}
+.rings:after,.rings:before{position:absolute;content:'';background:#a7ef83;width:12px;height:12px;border-radius:50%;left:-12px;bottom:-18px}
+.rings:before{background:#d7b9ff;width:19px;height:19px;top:-34px;left:135px}
+.netform{display:flex;gap:10px;align-items:center;max-width:min(74%,590px)}
+.netform label{flex:1;display:flex;gap:10px;align-items:center;background:#181323df;padding:0 16px;border-radius:28px;height:46px;min-width:0;border:1px solid #675584;color:#c6b4ed}
+.netform label:focus-within{border-color:#bd9bff}
+.netform label input{background:transparent;border:none;outline:none;font-size:15px;width:100%;min-width:0;color:white;user-select:text;-webkit-user-select:text}
+.netform label input::placeholder{color:#b0a7c1}
+.netform button{height:46px}
+.netlinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.netlinks button{border:1px solid var(--line);background:var(--rail);border-radius:17px;justify-content:flex-start;gap:15px;padding:19px 17px;min-width:0}
+.netrow i,.netlinks i{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;background:var(--soft);color:var(--violet);border-radius:13px}
+.netlinks button:nth-child(2) i,.netrow:nth-of-type(3n) i{color:var(--lime);background:#8ddb6f16}
+.netlinks button:hover,.netrow:hover{background:var(--card)}
+.netlinks button>svg{color:var(--ash);margin-left:auto}
+.netsetup{display:grid;gap:14px}
+.netsetup .input{margin:0}
+.netsetup code{color:var(--violet);font-size:13px;user-select:all;-webkit-user-select:all;word-break:break-all}
+.netresults{margin:24px 0}
+.netresults .band{flex-wrap:wrap;gap:12px;overflow-wrap:anywhere;margin-bottom:14px}
+.netrow{display:flex;gap:14px;padding:12px 8px;border-bottom:1px solid var(--line);align-items:center}
+.netrow .caption,.netlinks .caption{flex:1;min-width:0}
+.netrow .pill{padding:0 13px;height:36px;font-size:12px}
+.netrow .outline{color:var(--violet)}
+.netstatus{margin:16px 0;color:var(--ash)}
+@media(max-width:1060px){
+  .netlinks{grid-template-columns:1fr;gap:9px}
+  .netlinks button{padding:12px}
+  .netrow{flex-wrap:wrap}
+  .netrow .caption{min-width:150px}
+  .rings{right:6%}
+}
+@media(max-width:720px){
+  .online .chips{gap:7px;margin-right:-12px}
+  .online .chips .pill{height:37px;padding:0 12px;font-size:12px}
+  .online .chips .pill svg{display:none}
+  .nethero{background:#2c2149;transform:translateZ(0);padding:19px;margin:14px 0 18px;border-radius:17px}
+  .nethero h2{margin-bottom:16px;font-size:21px}
+  .nethero p,.netform{max-width:none}
+  .nethero p{font-size:12px}
+  .rings{width:42px;height:42px;top:18px;right:12px;opacity:.6}
+  .rings svg{width:23px;align-self:start;height:26px;margin-top:13px}
+  .rings:after,.rings:before{display:none}
+  .netform button{width:45px;height:45px}
+  .netform button span{display:none}
+  .netrow{gap:10px;padding:12px 0}
+  .netrow .actions{gap:6px}
+  .netrow .pill,.nethero .pill{padding:0 11px;font-size:12px}
+  .netrow .outline svg{width:15px}
+  .netrow i{width:37px;height:37px}
+}
+@media(max-width:415px){
+  .online .chips .pill{padding:0 10px;font-size:11px}
+  .online .chips{gap:5px}
+}
+.nethero>:not(.rings){position:relative}
+.netnotice{font-size:13px;margin:12px 0;color:var(--ash)}
+.netrow .caption strong,.netrow .caption small{display:block}
+.netresults .band h2{min-width:0}
+
+.netfilter{display:flex;gap:9px;align-items:center;margin:13px 0}
+.netfilter .search{flex:1}
+.netfilter .pill{padding:0 14px}

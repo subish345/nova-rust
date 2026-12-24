@@ -1,0 +1,34 @@
+[package]
+name = "nova-desktop"
+version = "0.3.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+nova-online = {path="../../crates/online"}
+nova-engine = { path = "../../crates/engine" }
+tauri = { version = "2", features = ["custom-protocol"] }
+rfd = "0.18"
+cpal = "0.16.0"
+symphonia = {version = "0.5.5", features = ["all"]}
+opus-decoder = "0.1.1"
+rtrb = "0.3.2"
+tokio-util = "0.7"
+lofty = "0.22"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
+serde = {version="1", features=["derive"]}
+serde_json = "1"
+base64 = "0.22"
+walkdir = "2"
+tempfile = "3"
+url = "2"
+stream-download = {version = "0.25", default-features = false, features = ["reqwest-rustls","temp-storage"]}
+tokio = {version = "1", features = ["rt-multi-thread"]}
+image = { version = "0.25", default-features = false, features = ["jpeg","png","webp"] }
+
+[[bin]]
+name = "nova"
+path = "src/main.rs"

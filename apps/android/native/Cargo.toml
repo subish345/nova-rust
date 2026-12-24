@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "nova-jni"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nova-online = {path="../../../crates/online"}
+jni = "0.21.1"
+nova-engine = { path = "../../../crates/engine" }
+
+[profile.release]
+strip = true
+opt-level = "s"
