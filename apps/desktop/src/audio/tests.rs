@@ -171,3 +171,20 @@ fn local_codec_fixtures() {
         assert!(pcm.iter().flatten().any(|n| n.abs() > 0.001), "{ext}");
     }
 }
+
+#[test]
+fn silence_detection_keeps_short_pauses_and_resets_on_either_channel() {
+    let mut silence = Silence::default();
+    for _ in 0..340 {
+        assert!(!silence.skip([0., 0.], 0.001));
+    }
+    for _ in 0..30 {
+        silence.skip([0., 0.], 0.001);
+    }
+    assert!(silence.skip([0.0001, 0.], 0.001));
+    for sound in [[0., -0.01], [0.01, 0.]] {
+        assert!(!silence.skip(sound, 0.001));
+        assert!(!silence.skip([0.; 2], 0.001));
+        assert!(silence.skip([0.; 2], 0.5));
+    }
+}

@@ -1,4 +1,6 @@
-Search **mountain king** or **Chopin nocturne** and tap a result to play inside Nova. Version 0.3.1 adds 299 public-domain recordings from Musopen via Wikimedia Commons, a Play online shortcut and saved-file playback. No account or external player is needed. For other songs, import your files or connect your own HTTPS library. Spotify and YouTube results play when Nova finds a matching authorized copy.
+**Search any song title** and press Enter. Nova lists playable copies above catalog results. To play music beyond the built-in collection, choose **Online → Connect library** and add your own Jellyfin server, WebDAV folder, playlist or local files. A catalog entry on its own cannot supply protected audio.
+
+This version adds regional charts, artist and album browsing, private server playback, offline playlist selection, search deduplication, silence skipping, yearly Replay, optional lyric translation and a release checker. See [coverage and limits](https://github.com/subish345/nova-rust/blob/v0.4.0/docs/section-2.md).
 
 * Android — install the preview APK. GitHub runners use temporary debug certificates. A different signing certificate prevents an in-place update. Keep the previous app if it contains important data.
 * Windows x64 — extract the entire ZIP and open Nova.exe with WebView2 installed.

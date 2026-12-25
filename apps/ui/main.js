@@ -6,17 +6,20 @@ import {android,native,engine} from './bridge.js'
 import {demo,defaults,initialQueue,forEngine,cleanLink,publicTrack,match,timeLine,clock,esc,mixes,presets} from './model.js'
 import {cover,renderShell,renderPlayer,content,$,btn as b,ib,input} from './views.js'
 import {onlineController,onlineInput,onlineView} from './online.js'
+import {portableState,recordTime,replay} from './listening.js'
+import {translate,languages} from './translation.js'
+import {distinctTracks} from './library-tools.js'
 import {recordings,offlineCopy,playableQueue} from './recordings.js'
 import {Party} from './party.js'
 import QRCode from 'qrcode'
 
 const m={
-  tracks:demo.slice(),settings:{...defaults},state:initialQueue(),page:'home',tab:'tracks',field:'all',query:'',
+  years:{},year:new Date().getFullYear(),tracks:demo.slice(),settings:{...defaults},state:initialQueue(),page:'home',tab:'tracks',field:'all',query:'',
   limit:100,back:[],forward:[],mix:0,lists:{},status:{},pos:0,playing:false,lines:[],
   get(id){return this.byId.get(id)},
   get current(){return this.get(this.state.queue[this.state.index]?.id)||this.tracks[0]},
   get duration(){return this.status.duration||this.current.duration},
-  reindex(){this.byId=new Map(this.tracks.map(t=>[t.id,t]));this.catalog=forEngine(this.tracks)}
+  reindex(){this.byId=new Map(this.tracks.map(t=>[t.id,t]));this.visible=new Set(distinctTracks(this.tracks).map(t=>t.id));this.catalog=forEngine(this.tracks)}
 }
 const dialog=$('dialog')
 document.addEventListener("error",e=>{if(e.target?.matches?.("img.cover"))e.target.outerHTML=cover(null)},true)
@@ -30,7 +33,7 @@ function toast(s){
 function run(fn){return Promise.resolve().then(fn).catch(toast)}
 function save(){
   clearTimeout(saveTimer)
-  const data=JSON.stringify({state:m.state,tracks:m.tracks.filter(t=>!t.remote),settings:m.settings,position:m.current.remote?0:m.pos})
+  const data=JSON.stringify({years:m.years,state:portableState(m.state,m.tracks),tracks:m.tracks.filter(t=>!t.remote),settings:m.settings,position:m.current.remote?0:m.pos})
   lastSave=lastSave.then(()=>native('save',{data})).catch(toast)
   return lastSave
 }
@@ -38,7 +41,7 @@ function dirty(){clearTimeout(saveTimer);saveTimer=setTimeout(save,240)}
 function apply(type='init',payload={}){
   const job=sequence.then(async()=>{
     const r=await engine({state:m.state,action:{type,...payload},tracks:m.catalog,query:m.query,field:m.field})
-    Object.assign(m,{state:r.state,picks:r.picks,results:r.results,canUndo:r.canUndo})
+    Object.assign(m,{state:r.state,picks:r.picks,results:r.results.filter(id=>m.visible.has(id)),canUndo:r.canUndo})
     if(type!=='init')dirty()
     return r
   })
@@ -88,7 +91,30 @@ function progress(){
     document.querySelectorAll('.line.active [data-ms]').forEach(el=>el.classList.toggle('sung',Number(el.dataset.ms)<=m.pos*1000-m.settings.offset))
   }
 }
+let translationId=0
+const translations=new Map()
+function stopTranslation(){translationId++;m.translated=null;m.translating=false}
+async function translateLyrics(){
+  const url=$('#translator').value.trim(),target=m.settings.language
+  const track=m.current,lines=m.lines
+  const key=JSON.stringify([url,track.id,target,track.lyrics])
+  const ticket=++translationId
+  const active=()=>ticket===translationId&&m.current===track&&m.page==='lyrics'
+  m.translating=true;render()
+  try{
+    const output=translations.get(key)||await translate(lines,async text=>{
+      const response=await native('online',{method:'translate',url,target,lines:text})
+      return response.lines
+    },active)
+    if(!active()||!output)return
+    translations.delete(key);translations.set(key,output)
+    if(translations.size>12)translations.delete(translations.keys().next().value)
+    if(output.every((x,i)=>!x.main||x.main===lines[i].text))return toast('No translation changes')
+    m.translated=output
+  }finally{if(ticket===translationId){m.translating=false;render()}}
+}
 async function lyricText(){
+  stopTranslation()
   const t=m.current
   m.lines=[]
   if(t.lyrics){
@@ -103,7 +129,8 @@ function go(page,detail){
   openPage({page,detail})
 }
 function openPage({page,detail,scroll=0,tab,query}){
-  m.page=page;m.detail=detail;m.limit=100
+  if(page!=='lyrics')stopTranslation()
+  m.page=page;m.detail=detail;m.limit=100;m.detailQuery='';m.detailOrder='added'
   if(tab)m.tab=tab
   if(query!==undefined)m.query=query
   if(page==='lyrics')run(async()=>{await lyricText();if(m.page==='lyrics')render()})
@@ -245,6 +272,7 @@ async function poll(){
     if(listenId&&!m.get(listenId))listenMs=0
     if(listenId&&(listenMs>=10000||listenId!==m.current.id||!data.playing)&&listenMs>0){
       const ms=Math.round(listenMs);listenMs=0
+      recordTime(m.years,listenId,ms)
       await apply('listen',{id:listenId,ms})
     }
     if(token!==change)return
@@ -266,8 +294,9 @@ const item=(act,label,icon='',value='')=>b(act,label,icon,'navlink',value)
 function menu(t,slot='',index=-1){
   m.chosen=t
   modal(t.title,item('enqueue','Play next','CornerDownRight','next')+item('enqueue','Add to queue','ListMusic')+item('addTo','Add to playlist','ListPlus')+
+    item('dislike',m.state.dislikes.includes(t.id)?'Allow in discovery':'Hide from discovery','SkipForward',t.id)+
     item('artist','View artist','UserRound',t.artist)+item('album','View album','Disc3',t.album)+
-    (t.remote?item('saveRemote','Download','Download'):'')+
+    (t.remote&&t.canDownload!==false?item('saveRemote','Download','Download'):'')+
     (slot==='main'&&m.state.playlists.some(l=>l.id===m.page)?
     (index>0?item('earlier','Move up','ArrowUp',index):'')+
     (index+1<m.lists.main.length?item('later','Move down','ArrowDown',index):'')+
@@ -298,10 +327,20 @@ async function download(url,title,source){
   const t=await native('download',{url,title,wifiOnly:m.settings.wifiOnly})
   if(t){await addTracks([source?offlineCopy(t,source):t]);go('downloads');toast('Saved for offline listening')}
 }
-const online=onlineController({m,render,modal,go,toast,apply,addTracks,transport,mergeTracks})
+async function disconnectTracks(provider){
+  const old=m.current.id,had=m.state.queue.some(t=>m.get(t.id)?.provider===provider)
+  m.state=portableState(m.state,m.tracks)
+  m.tracks=m.tracks.filter(t=>t.provider!==provider);m.reindex()
+  await apply()
+  if(had)await loadQueue(old===m.current.id?m.pos:0,old===m.current.id&&m.playing)
+  if(m.page==='detail')m.detail.ids=m.detail.ids.filter(id=>m.get(id))
+  render();dirty()
+}
+const online=onlineController({m,render,modal,go,toast,apply,addTracks,transport,mergeTracks,disconnectTracks})
 async function action(act,v){
   const p=m.settings,s=m.state
   if(dialog.open&&act!=='close')dialog.close()
+  if(act==='netFromSearch')remember()
   if(act.startsWith('net'))return online.action(act,v)
   const [slot,num]=v.split(':')
   const list=m.lists[slot]
@@ -324,6 +363,10 @@ async function action(act,v){
     case 'select':case 'remove':return transport(act,{index:+v})
     case 'up':case 'down':return transport('move',{from:+v,to:+v+(act==='up'?-1:1)})
     case 'next':case 'prev':case 'toggle':case 'repeat':case 'shuffle':case 'clear':case 'undo':return transport(act)
+    case 'dislike':await apply('dislike',{id:v});toast(m.state.dislikes.includes(v)?'Hidden from discovery':'Restored to discovery');break
+    case 'detailSort':m.detailOrder=v;m.limit=100;break
+    case 'detailFind':m.detailQuery=$('#detailQuery').value;m.limit=100;break
+    case 'detailClear':m.detailQuery='';m.limit=100;break
     case 'like':await apply('like',{id:v});break
     case 'mute':if(p.volume)m.prevVolume=p.volume;await setting('volume',p.volume?0:m.prevVolume||.65);break
     case 'name':p.name=$('#name').value.trim();toast('Name saved');break
@@ -333,13 +376,20 @@ async function action(act,v){
     case 'eraseQueries':p.searches=[];toast('Search history cleared');break
     case 'switch':
       if(v==='hostOnly')return party.command('setHostOnlyControl',{enabled:!m.room.hostOnlyControl})
-      if(v==='spatial')await setting(v,!p[v])
+      if(v==='spatial'||v==='skipSilence')await setting(v,!p[v])
       else p[v]=!p[v]
       break
     case 'preset':await native('eq',{gains:presets[v]});p.gains=presets[v].slice();break
     case 'timer':return modal('Sleep timer',[[0,'Off'],[-1,'After this track'],[900,'15 minutes'],[1800,'30 minutes'],[2700,'45 minutes'],[3600,'1 hour']].map(([val,label])=>item('setTimer',label,'Timer',val)).join(''))
     case 'setTimer':await native('timer',{seconds:+v});m.status.timer=+v;toast(+v?'Sleep timer set':'Sleep timer off');break
-    case 'menu':return menu(m.get(list[+num]),slot,+num)
+    case 'menu':{
+      const t=m.get(list[+num])
+      if(!m.detailQuery)return menu(t,slot,+num)
+      const source=s.playlists.find(l=>l.id===m.page)?.tracks
+      const count=list.slice(0,+num).filter(id=>id===t.id).length
+      const at=source?.map((id,i)=>id===t.id?i:-1).filter(i=>i>=0)[count]
+      return menu(t,slot,at??+num)
+    }
     case 'currentMenu':return menu(m.current)
     case 'enqueue':await transport(act,{id:m.chosen.id,next:v==='next'});toast('Queue updated');return
     case 'forget':return modal('Remove from Nova?','<p>The audio file stays on your device. This removes the song from playlists and history.</p>'+b('forgot','Remove','Trash2','pill primary'))
@@ -365,7 +415,7 @@ async function action(act,v){
     case 'askDelete':return modal('Delete playlist?',b('delete','Delete playlist','Trash2','pill primary'))
     case 'delete':await apply(act,{playlist:m.page});m.tab='playlists';return go('library')
     case 'clearHistory':return modal('Clear playback history?',b('clearConfirmed','Clear history','Trash2','pill primary'))
-    case 'clearConfirmed':await apply('clearHistory');break
+    case 'clearConfirmed':m.years={};await apply('clearHistory');break
     case 'importMenu':return modal('Add music',item('import','Choose audio files','FileMusic')+item('scan',android?'Scan device music':'Add a folder','FolderPlus')+item('netTab','Connect my online files','Folder','personal')+item('link','Stream or download a link','Link2'))
     case 'import':case 'scan':return addTracks(await native(act))
     case 'link':return linkForm()
@@ -376,7 +426,23 @@ async function action(act,v){
       if(act==='download')return download(url,title)
       return addTracks([{id:'web-'+Date.now(),title,src:url,artist:new URL(url).hostname,album:'Streams',duration:0,remote:true}],true)
     }
+    case 'replayYear':m.year=+v;break
+    case 'copyReplay':{
+      const info=replay(m.year,m.years,m.byId)
+      if(info){try{await navigator.clipboard.writeText(info.summary);toast('Replay summary copied')}catch{modal('Replay',input('summary','Listening summary',info.summary))}}
+      return
+    }
+    case 'translate':
+      if(m.translated||m.translating){stopTranslation();break}
+      return modal('Translate lyrics','<p>Send this song’s lyric text to your own LibreTranslate server in batches. Target language is '+esc(languages[p.language])+'. You can change it in Settings. Supported languages depend on your server.</p>'+input('translator','HTTPS endpoint','','https://…/translate','url','autocomplete="off"')+b('translateConfirm','Send and translate','AudioLines','pill primary'))
+    case 'translateConfirm':return translateLyrics()
+    case 'copyLyrics':{
+      const text=m.lines.map((l,i)=>[l.text,l.background?.text,m.translated?.[i]?.main,m.translated?.[i]?.background].filter(Boolean).join('\n')).join('\n')
+      try{await navigator.clipboard.writeText(text);toast('Lyrics copied')}catch{modal('Lyrics','<textarea class="copytext" readonly>'+esc(text)+'</textarea>')}
+      return
+    }
     case 'lyrics':{
+      stopTranslation()
       const t=m.current,text=await native('lyrics')
       if(!text)return
       const r=await engine({action:{type:'lyrics',text}})
@@ -389,7 +455,7 @@ async function action(act,v){
       m.server=url
       const room=act==='host'?await party.create(url,name):await party.join(url,name,code)
       if(!room)return
-      if(room){p.name=name;await native('speed',{value:1});if(!android)await native('crossfade',{value:0});await native('repeat',{mode:'off'});if(act==='host')shareQueue()}
+      if(room){p.name=name;await native('skipSilence',{value:false});await native('speed',{value:1});if(!android)await native('crossfade',{value:0});await native('repeat',{mode:'off'});if(act==='host')shareQueue()}
       break
     }
     case 'shareQueue':return shareQueue()
@@ -404,7 +470,7 @@ async function action(act,v){
 function paint(el){el.style.setProperty('--pct',(el.value-el.min)/(el.max-el.min)*100+'%')}
 async function setting(key,value){
   const p=m.settings
-  if(m.room&&['speed','crossfade'].includes(key))throw Error('Leave the room to change playback timing')
+  if(m.room&&['speed','crossfade','skipSilence'].includes(key))throw Error('Leave the room to change playback timing')
   if(key.startsWith('eq')){
     const gains=p.gains.slice();gains[+key.slice(2)]=value
     await native('eq',{gains});p.gains=gains
@@ -416,7 +482,7 @@ async function setting(key,value){
 }
 async function preferences(){
   const p=m.settings
-  await native('volume',{value:p.volume});await native('speed',{value:p.speed})
+  await native('skipSilence',{value:p.skipSilence});await native('volume',{value:p.volume});await native('speed',{value:p.speed})
   await native('repeat',{mode:m.state.repeat})
   if(!android){await native('spatial',{value:p.spatial});await native('crossfade',{value:p.crossfade})}
   await native('eq',{gains:p.gains}).catch(toast)
@@ -451,6 +517,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const pref=e.target.dataset.pref
   if(pref&&options[pref]&&Object.prototype.hasOwnProperty.call(options[pref],e.target.value)){
+    if(pref==='language')stopTranslation()
     m.settings[pref]=e.target.value;dirty();render();return
   }
   const key=e.target.dataset.range
@@ -465,9 +532,10 @@ document.addEventListener('dragend',()=>from=null)
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!dialog.open){back();return}
   if(e.key==='Enter'&&dialog.open&&e.target.tagName==='INPUT'){e.preventDefault();dialog.querySelector('.primary')?.click();return}
+  if(e.key==='Enter'&&e.target.id==='detailQuery'){e.preventDefault();run(()=>action('detailFind',''));return}
   if(e.key==='Enter'&&e.target.id==='netFilter'){e.preventDefault();run(()=>online.action('netFilter'));return}
   if(e.key==='Enter'&&e.target.id==='netQuery'){e.preventDefault();e.target.blur();run(()=>online.action('netSearch'));return}
-  if(e.key==='Enter'&&e.target.id==='search'){remember();e.target.blur();return}
+  if(e.key==='Enter'&&e.target.id==='search'){remember();e.target.blur();if(m.query.trim())run(()=>online.action('netFromSearch'));return}
   if(dialog.open||e.target.tagName==='INPUT')return
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}
   if(e.code==='Space'){e.preventDefault();run(()=>transport('toggle'))}
@@ -482,6 +550,7 @@ window.novaIntent=intent=>run(()=>{
 async function boot(){
   const saved=JSON.parse((await native('load'))||'null')
   if(saved){
+    m.years=saved.years||{}
     m.settings={...defaults,...saved.settings}
     m.tracks=[...demo.map(t=>({...t,lyrics:saved.tracks?.find(s=>s.id===t.id)?.lyrics})),...(saved.tracks||[]).filter(t=>!t.demo&&!t.remote)]
     m.state=saved.state||initialQueue();m.pos=saved.position||0

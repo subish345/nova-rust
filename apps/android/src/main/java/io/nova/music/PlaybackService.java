@@ -11,7 +11,7 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultDataSource;
-import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaLibraryService;
@@ -24,7 +24,7 @@ import java.util.List;
 /** Service owns the decoder, audio focus and timers even while the Activity is stopped. */
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class PlaybackService extends MediaLibraryService {
-    static final String AGENT = "NovaMusic/0.3.1 (https://github.com/subish345/nova-rust)";
+    static final String AGENT = "NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)";
     private static PlaybackService active;
     static Player current() { return active != null ? active.player : null; }
     private ExoPlayer player;
@@ -41,7 +41,7 @@ public final class PlaybackService extends MediaLibraryService {
 
     @Override public void onCreate() {
         super.onCreate();
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setUserAgent(AGENT);
+        OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(LibraryTransport.factory()).setUserAgent(AGENT);
         DefaultDataSource.Factory data = new DefaultDataSource.Factory(this, http);
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(data))
@@ -147,6 +147,11 @@ public final class PlaybackService extends MediaLibraryService {
         if (format != null && format.sampleRate > 0 && format.channelCount > 0) {
             result.put("rate", format.sampleRate).put("channels", format.channelCount);
         }
+        if(format!=null){
+            result.put("decoder",format.sampleMimeType);
+            if(format.bitrate>0)result.put("bitrate",format.bitrate);
+        }
+        result.put("skipSilence",player.getSkipSilenceEnabled());
         if (track != null && track.localConfiguration != null) result.put("src", track.localConfiguration.tag);
         if (player.getPlayerError() != null) result.put("error", player.getPlayerError().getErrorCodeName());
         return result;
@@ -196,6 +201,7 @@ public final class PlaybackService extends MediaLibraryService {
             case "seek" -> player.seekTo(milliseconds(request.getDouble("position")));
             case "volume" -> player.setVolume((float) Math.max(0, Math.min(1, request.getDouble("value"))));
             case "speed" -> player.setPlaybackSpeed((float) Math.max(.5, Math.min(2, request.getDouble("value"))));
+            case "skipSilence" -> player.setSkipSilenceEnabled(request.getBoolean("value"));
             case "repeat" -> player.setRepeatMode(switch (request.getString("mode")) {
                 case "one" -> Player.REPEAT_MODE_ONE;
                 case "all" -> Player.REPEAT_MODE_ALL;

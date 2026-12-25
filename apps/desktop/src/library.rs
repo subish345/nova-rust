@@ -123,6 +123,20 @@ fn metadata(path: &Path) -> Option<Value> {
     )
 }
 
+pub(crate) fn prepare_media(
+    src: &str,
+    download: bool,
+) -> Result<(String, Option<reqwest::header::HeaderMap>), &'static str> {
+    let Some((url, auth)) = nova_online::resolve_media(src, download)? else {
+        return Ok((src.to_owned(), None));
+    };
+    let mut headers = reqwest::header::HeaderMap::new();
+    let mut value =
+        reqwest::header::HeaderValue::from_str(&auth).map_err(|_| "Invalid library login")?;
+    value.set_sensitive(true);
+    headers.insert(reqwest::header::AUTHORIZATION, value);
+    Ok((url, Some(headers)))
+}
 fn https(s: &str) -> Result<url::Url, String> {
     url::Url::parse(s)
         .ok()
@@ -222,12 +236,19 @@ impl Library {
         Ok(Value::Array(tracks))
     }
     pub fn download(&self, link: &str, title: &str) -> Result<Value, String> {
-        let url = https(link)?;
+        let (link, headers) = prepare_media(link, true)?;
+        let url = https(&link)?;
         let dir = self.root.join("downloads");
         fs::create_dir_all(&dir).map_err(|_| "Couldn't open Downloads")?;
-        let client = reqwest::blocking::Client::builder()
+        let mut builder = reqwest::blocking::Client::builder();
+        if let Some(headers) = headers {
+            builder = builder
+                .redirect(reqwest::redirect::Policy::none())
+                .default_headers(headers)
+        }
+        let client = builder
             .https_only(true)
-            .user_agent("NovaMusic/0.3.1 (https://github.com/subish345/nova-rust)")
+            .user_agent("NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)")
             .timeout(Duration::from_secs(300))
             .build()
             .map_err(|_| "Could not start download")?;

@@ -1,12 +1,29 @@
 # Online music in Nova
 
-**Online → Play now** filters your playable songs as you type. Search stays on the device. All combines local files, samples, public-domain recordings and connected songs. Online selects remote files. Device selects local copies. Play starts an in-app queue of up to 200 results. The arrow beside each track queues it next.
+**Online → Play now** filters your playable songs as you type. Typing stays on the device. Submitting with Enter or Search online sends the query to iTunes and your connected Jellyfin server. All combines local files, samples, public-domain recordings and connected songs. Online selects remote files. Device selects local copies. Play starts an in-app queue of up to 200 results. The arrow beside each track queues it next.
 
 **Connect library** indexes your HTTPS share for the current session. The scanner follows folders returned by WebDAV up to 80 folders and 3,000 tracks, with 500 items per folder or playlist. Use an M3U or XSPF playlist to provide artist and title metadata. For simple files use filenames such as `Artist - Title.flac`. Refresh adds newly discovered tracks. Restart Nova to drop all session links. Use **Files** for one-folder browsing.
 
-**Online → Catalog** sends a query to the [iTunes search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) for public metadata. Catalog and provider results offer Play when Nova finds an authorized file using title, artist, version and duration when available. Find a copy searches your own collection. No music service app or website opens during playback. A provider account alone does not give Nova the audio.
+**Online → Search online** sends a query to the [iTunes search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) for public metadata. Catalog and provider results offer Play when Nova finds an authorized file using title, artist, version and duration when available. Find a copy searches your own collection. No music service app or website opens during playback. A provider account alone does not give Nova the audio.
 
 Service connections are optional. Nova keeps keys and tokens in memory for the app process. Disconnect from **Settings → Music connections**. Android can keep its playback service running after you leave the screen. Provider web sessions use your browser or the provider's app.
+
+## Your music servers
+
+Choose **Connect library** under Online or **Music servers** under Settings. Connect only music you are authorized to use. Both private library types require a trusted HTTPS endpoint with no embedded credentials. Self-signed certificates may not be recognized.
+
+- **Jellyfin** takes the server base URL including any reverse proxy prefix and a personal username and password. Use the Jellyfin tab to search only this account. The server returns pages of up to 100 songs and the app indexes those results for this session. Nova requests original audio files. Playback depends on server permissions and codec support. Downloads are disabled unless the account policy expressly allows them.
+- **Private WebDAV** takes a folder URL, username and app password for a server that supports Basic authentication over TLS. Use a dedicated read-only account. The scan is bounded like the public WebDAV scan. Private requests reject redirects. Use the final folder address.
+- **Disconnect** under Music servers removes the live index and credentials. Jellyfin sign-out is attempted on the server. If it fails, revoke the session in Jellyfin. Native playback receives authorization headers only for tracks registered by the connected server. Downloaded copies and local listening statistics remain on the device.
+- **Catalog region** controls search and charts. Choose **Explore → Top songs** or use the artist and disc icons next to catalog results to browse related music. **Add a copy** imports an authorized recording from a file picker. If metadata is ambiguous, Nova lets you choose manually.
+
+## Additional controls
+
+Sound includes an optional silence skip switch. Room playback disables silence skipping. Playback details report what the app can observe. The physical endpoint is unverified. Playback history includes monthly Replay listening time recorded from this version onward. The statistics page lets you copy a summary. Clearing history clears Replay.
+
+In Lyrics, **Translate** sends the selected song's lyric text to a LibreTranslate-compatible HTTPS endpoint you specify and confirm. The request uses an array of strings and auto-detection. Choose the translation language in Settings. The server must support that language and accept translation without a key. Original timestamps remain authoritative. The client discards stale results and limits work to two concurrent batches and twelve in-memory cached translations. A request already sent may finish. No server is contacted until you choose this action.
+
+**Check for updates** in Settings requests the latest release metadata from GitHub. It can copy the release address. Installation is manual.
 
 ## Built-in recordings
 

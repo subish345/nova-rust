@@ -1,4 +1,6 @@
 //! Native metadata clients. Service results are deliberately not player sources.
+mod connected;
+pub use connected::resolve_media;
 mod listens;
 mod personal;
 mod spotify;
@@ -22,7 +24,7 @@ static HTTP: LazyLock<Agent> = LazyLock::new(|| {
             .build(),
     );
     builder
-        .user_agent("Nova/0.3.0")
+        .user_agent("NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)")
         .https_only(true)
         .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(16)))
@@ -77,14 +79,49 @@ fn offset(args: &Value) -> Result<usize> {
     }
 }
 fn catalog(a: &Value) -> Result<Value> {
+    let region = text(&a["country"]).to_ascii_lowercase();
+    let country = if region.len() == 2 && region.bytes().all(|b| b.is_ascii_lowercase()) {
+        &region
+    } else {
+        "us"
+    };
+    if a["method"] == "charts" {
+        let url = format!(
+            "https://rss.marketingtools.apple.com/api/v2/{country}/music/most-played/50/songs.json"
+        );
+        let page = parse(send(Request::get(url).body(String::new()))?)?;
+        let songs = page["feed"]["results"]
+            .as_array()
+            .ok_or("Charts unavailable in this region.")?;
+        let items:Vec<_>=songs.iter().filter(|s|!text(&s["name"]).is_empty()).map(|s|json!({
+            "title":s["name"], "artist":s["artistName"],"key":s["id"],"artistKey":s["artistId"], "released":s["releaseDate"]
+        })).collect();
+        return Ok(json!({"items":items}));
+    }
     let start = offset(a)?;
-    let mut u = Url::parse("https://itunes.apple.com/search").unwrap();
+    let lookup = matches!(text(&a["method"]), "artistSongs" | "albumSongs");
+    let mut u = if lookup {
+        let key = text(&a["key"]);
+        if key.is_empty() || key.len() > 20 || !key.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("Invalid artist or album.");
+        }
+        let mut u = Url::parse("https://itunes.apple.com/lookup").unwrap();
+        u.query_pairs_mut()
+            .append_pair("id", key)
+            .append_pair("limit", "100");
+        u
+    } else {
+        let mut u = Url::parse("https://itunes.apple.com/search").unwrap();
+        u.query_pairs_mut()
+            .append_pair("term", query(a)?)
+            .append_pair("limit", "15")
+            .append_pair("offset", &start.to_string());
+        u
+    };
     u.query_pairs_mut()
-        .append_pair("term", query(a)?)
         .append_pair("media", "music")
         .append_pair("entity", "song")
-        .append_pair("limit", "15")
-        .append_pair("offset", &start.to_string());
+        .append_pair("country", country);
     let data = parse(send(Request::get(u.as_str()).body(String::new()))?)?;
     let raw = data["results"]
         .as_array()
@@ -95,11 +132,13 @@ fn catalog(a: &Value) -> Result<Value> {
         .map(|x| {
             json!({
                 "title":x["trackName"],"artist":x["artistName"],"album":x["collectionName"],
-                "ms":x["trackTimeMillis"],"key":x["trackId"]
+                "ms":x["trackTimeMillis"],"key":x["trackId"],"albumKey":x["collectionId"],"artistKey":x["artistId"]
             })
         })
         .collect();
-    Ok(json!({"items":items,"next":(raw.len()==15&&start<990).then(||(start+15).to_string())}))
+    Ok(
+        json!({"items":items,"next":(!lookup&&raw.len()==15&&start<990).then(||(start+15).to_string())}),
+    )
 }
 fn decode(s: &str) -> String {
     s.replace("&#39;", "'")
@@ -178,11 +217,67 @@ pub fn request(a: &Value) -> Result<Value> {
         "status" => {
             let mut s = spotify::status(YOUTUBE.lock().unwrap().is_some());
             s["listenbrainz"] = json!(listens::connected());
+            connected::status(&mut s);
             Ok(s)
         }
+        "serverConnect" | "serverPage" | "serverDisconnect" => connected::handle(a),
         "listenKey" => listens::connect(text(&a["key"])),
         "scrobble" => listens::submit(a),
-        "catalog" => catalog(a),
+        "catalog" | "charts" | "albumSongs" | "artistSongs" => catalog(a),
+        "translate" => {
+            let endpoint =
+                Url::parse(text(&a["url"])).map_err(|_| "Use an HTTPS LibreTranslate endpoint.")?;
+            let target = text(&a["target"]);
+            let lines = a["lines"].as_array().ok_or("No text selected.")?;
+            if endpoint.scheme() != "https"
+                || endpoint.host().is_none()
+                || !endpoint.username().is_empty()
+                || endpoint.password().is_some()
+                || endpoint.query().is_some()
+                || endpoint.fragment().is_some()
+                || !endpoint.path().ends_with("/translate")
+                || target.len() != 2
+                || !target.bytes().all(|x| x.is_ascii_lowercase())
+                || lines.is_empty()
+                || lines.len() > 80
+                || lines.iter().any(|x| !x.is_string())
+                || lines
+                    .iter()
+                    .map(|x| x.as_str().unwrap_or_default().chars().count())
+                    .sum::<usize>()
+                    > 3500
+            {
+                return Err("Check the translation server, language or text length.");
+            }
+            let body = json!({"q":lines,"source":"auto","target":target,"format":"text"});
+            let result = parse(send(
+                Request::post(endpoint.as_str())
+                    .header("Content-Type", "application/json")
+                    .body(body.to_string()),
+            )?)?;
+            let translated = &result["translatedText"];
+            if !translated.as_array().is_some_and(|items| {
+                items.len() == lines.len() && items.iter().all(|x| !text(x).is_empty())
+            }) {
+                return Err("Incomplete translation.");
+            }
+            Ok(json!({"lines":translated}))
+        }
+        "release" => {
+            let d = parse(send(
+                Request::get("https://api.github.com/repos/subish345/nova-rust/releases/latest")
+                    .body(String::new()),
+            )?)?;
+            let version = text(&d["tag_name"]);
+            let names: Vec<_> = d["assets"]
+                .as_array()
+                .ok_or("Release not found.")?
+                .iter()
+                .map(|f| text(&f["name"]))
+                .filter(|name| name.starts_with("Nova-"))
+                .collect();
+            Ok(json!({"tag":version,"assets":names}))
+        }
         "youtubeKey" => {
             let key = text(&a["key"]);
             if !key.is_empty()
@@ -246,5 +341,29 @@ mod tests {
         let data = catalog(&json!({"q":"blue hour"})).unwrap();
         assert!(!data["items"].as_array().unwrap().is_empty());
         assert!(!data.to_string().contains("previewUrl"));
+    }
+}
+
+#[cfg(test)]
+mod request_limits {
+    use super::*;
+    #[test]
+    fn translation_requires_an_explicit_endpoint_and_complete_batches() {
+        for url in [
+            "http://invalid/translate",
+            "https://user@invalid/translate",
+            "https://invalid/path",
+            "https://invalid/translate?secret=x",
+        ] {
+            assert!(
+                request(&json!({"method":"translate","target":"en","lines":["A"],"url":url}))
+                    .is_err()
+            );
+        }
+        assert!(request(&json!({"method":"translate","target":"en","lines":["a".repeat(3501)],"url":"https://invalid/translate"})).is_err());
+    }
+    #[test]
+    fn album_lookup_requires_a_numeric_id() {
+        assert!(catalog(&json!({"method":"albumSongs","key":"../album"})).is_err());
     }
 }

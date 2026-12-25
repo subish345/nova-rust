@@ -1,7 +1,10 @@
+import {languages} from './translation.js'
+import {markets} from './library-tools.js'
 export const looks={theme:'dark',surface:'classic',accent:'violet',font:'nova',compact:false,
   motion:true,softGlass:false,playerStyle:'artwork',hideVolume:false,showRoom:false,
   hideStatus:false,showFormat:false,lyricsBlur:false,lyricsSize:'normal',lyricsAlign:'left',lyricsSync:true,offset:0}
 export const options={
+  market:markets,language:languages,
   theme:{system:'System',dark:'Dark',light:'Light'},
   surface:{classic:'Classic',glass:'Glass',black:'Black',ash:'Ash'},
   accent:{violet:'Violet',mint:'Green',iris:'Lilac',silver:'Silver'},

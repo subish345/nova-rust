@@ -354,3 +354,12 @@ dialog .navlink{color:var(--text);margin-top:4px;padding:10px 8px}
   .hero .pill{padding:0 9px}
   .hero .pill.glass svg{display:none}
 }
+.recap{background:radial-gradient(ellipse at 105% 0%,#723bc8 0,transparent 69%),linear-gradient(128deg,#302053,#14131b);border-radius:22px;padding:24px;margin-bottom:22px;color:#fff}
+.recap .band strong{color:#bcffa4;letter-spacing:.14em;font-size:12px}
+.recap h2{font-size:clamp(30px,5vw,56px);line-height:1.1;letter-spacing:-.045em}
+.recap p{margin-top:8px;overflow-wrap:anywhere;color:#e4d9fa}
+.monthBars{height:86px;display:flex;gap:6px;margin:15px 0}
+.monthBars span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:11px;gap:5px;color:#dbceed}
+.monthBars i{display:block;min-height:2px;background:linear-gradient(#b4f599,#9361df);border-radius:6px;width:100%}
+.line .translated{display:block;white-space:pre-wrap;color:var(--violet);margin-top:5px}
+.copytext{width:100%;height:45vh;user-select:text;color:var(--text);background:transparent}

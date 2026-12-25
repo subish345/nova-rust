@@ -24,8 +24,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
  <key>CFBundleDisplayName</key><string>Nova</string>
  <key>CFBundleExecutable</key><string>Nova</string>
  <key>CFBundlePackageType</key><string>APPL</string>
- <key>CFBundleShortVersionString</key><string>0.3.1</string>
- <key>CFBundleVersion</key><string>4</string>
+ <key>CFBundleShortVersionString</key><string>0.4.0</string>
+ <key>CFBundleVersion</key><string>5</string>
  <key>CFBundleIconFile</key><string>Nova.icns</string>
  <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

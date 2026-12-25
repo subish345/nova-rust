@@ -1,3 +1,4 @@
+import {distinctTracks} from './library-tools.js'
 import {offlineCopy} from './recordings.js'
 // Search playable files and the public-domain collection. Provider identifiers
 // never double as a playable URL. Unicode marks are retained outside Latin text.
@@ -5,13 +6,14 @@ const words=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/([a-z])\p{
   .replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim()
 
 export function songIndex(tracks){
+  const combined=new Set(distinctTracks(tracks))
   const entries=tracks.map(t=>{
     const title=words(t.title),artist=words(t.artist)
     return {t,title,artist,text:[title,artist,words(t.album),words(t.genre),words(t.format)].join(' ')}
   })
   return (query,scope='all')=>{
     const q=words(query),parts=q.split(' ')
-    return entries.filter(({t,text})=>(scope==='all'||(scope==='cloud'?t.remote:!t.remote))&&parts.every(w=>text.includes(w)))
+    return entries.filter(({t,text})=>(scope==='all'?combined.has(t):(scope==='cloud'?t.remote:!t.remote))&&parts.every(w=>text.includes(w)))
       .map(({t,title,artist})=>({t,score:(q?(title===q?80:title.startsWith(q)?55:artist===q?50:artist.startsWith(q)?35:title.includes(q)?25:0):0)+(t.demo?0:t.publicDomain?1:t.remote?3:2)}))
       .sort((a,b)=>b.score-a.score).map(x=>x.t)
   }
@@ -53,7 +55,7 @@ export async function downloadQueue(songs,tracks,download,commit,progress,stoppe
   let reason=''
   for(const [i,song] of songs.entries()){
     if(stopped())break
-    if(!song.remote||!song.id?.startsWith('net-')||!song.src?.startsWith('https://'))continue
+    if(song.canDownload===false||!song.remote||!song.id?.startsWith('net-')||!song.src?.startsWith('https://'))continue
     progress(i+1,songs.length)
     if(!saved.has(song.id)){
       try{

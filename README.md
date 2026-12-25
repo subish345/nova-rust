@@ -1,8 +1,10 @@
-# Nova 0.3.1
+# Nova 0.4.0
 
 [Download Nova](https://github.com/subish345/nova-rust/releases/latest) · [Builds and tests](https://github.com/subish345/nova-rust/actions)
 
-Search **mountain king** or **Chopin nocturne** in Nova, then tap the track to start playback. Nova includes a searchable index of 299 public-domain recordings that stream directly without an account. See [recording credits](docs/online.md#built-in-recordings).
+Type any title in the main search bar and press **Enter** or tap **Search online**. The **Play in Nova** section lists playable copies first. Connect a Jellyfin server, a private WebDAV folder or a file playlist under **Online → Connect library**. No external music app is needed to play those files. Catalog listings alone do not supply a licensed stream.
+
+Try **Grieg** to hear a recording without connecting anything. [Sources and privacy](docs/online.md) · [Section 2 coverage](docs/section-2.md)
 
 Nova is a music player for Android and desktop. Open **After Hours** to try the six included instrumentals, or choose **Add music** to play your own files. The library, playlists, lyrics and sound controls work offline. Listen Together is optional.
 
@@ -25,7 +27,7 @@ No signup, API key or server is needed to play local music. The base application
 
 Choose **Online → Play now**. Type a title, artist, album or genre. Select a result to play it without leaving Nova. The six included samples work immediately. Import your music or choose **Connect library** to search your own WebDAV folders, M3U and XSPF playlists over HTTPS.
 
-Use the Online filter to play a remote copy or save selected search results as an offline playlist. Catalog, Spotify and YouTube results identify matching files you can play. A catalog entry alone supplies no audio. See [setup and privacy](docs/online.md).
+Use the Online filter to play a remote copy or save selected search results as an offline playlist. Search online, Spotify and YouTube results identify matching files you can play. A catalog entry alone supplies no audio. See [setup and privacy](docs/online.md).
 
 ![Play now](docs/screenshots/linux-direct.png)
 
@@ -104,7 +106,7 @@ Nova Rust has its own repository. Pushes to any branch and pull requests to `mai
 | `apps/ui` | Local responsive UI, navigation, media controls, typed JSON operations and Listen Together client |
 | `apps/desktop` | Tauri host, native dialogs, metadata, private app data, downloads, decoding, resampling, DSP and audio output |
 | `apps/android` | JNI bridge, Android WebView, Media3 session, file access, Keystore, widgets, intents and Quick Settings |
-| `crates/online` | Catalog, Spotify, YouTube, ListenBrainz, WebDAV and M3U clients |
+| `crates/online` | Catalog, Spotify, YouTube, ListenBrainz, Jellyfin, WebDAV and M3U clients |
 | `crates/party-server` | Axum REST and WebSocket server, sync math, queue edits, presence and optional server-side recommendation endpoint |
 | `docs` | Source analysis, design, coverage, screenshots, asset provenance and notices |
 

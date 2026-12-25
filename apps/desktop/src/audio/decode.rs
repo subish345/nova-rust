@@ -64,13 +64,20 @@ impl MediaSource for Remote {
 
 async fn remote(src: &str, cancel: CancellationToken) -> Result<Remote, &'static str> {
     const MAX_FILE: u64 = 512 * 1024 * 1024;
-    let url = Url::parse(src).map_err(|_| "Invalid audio URL")?;
+    let prepared = crate::library::prepare_media(src, false)?;
+    let url = Url::parse(&prepared.0).map_err(|_| "Invalid audio URL")?;
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
         return Err("Use a public HTTPS audio URL");
     }
-    let client = Client::builder()
+    let mut builder = Client::builder();
+    if let Some(headers) = prepared.1 {
+        builder = builder
+            .redirect(reqwest::redirect::Policy::none())
+            .default_headers(headers);
+    }
+    let client = builder
         .https_only(true)
-        .user_agent("NovaMusic/0.3.1 (https://github.com/subish345/nova-rust)")
+        .user_agent("NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)")
         .connect_timeout(Duration::from_secs(8))
         .read_timeout(Duration::from_secs(15))
         .build()

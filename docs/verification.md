@@ -1,4 +1,9 @@
-# Nova 0.3.1 verification
+# Nova 0.4.0 verification
+
+- Local tests passed for Rust (63 including optional checks), JavaScript (29) and Android instrumentation (5 on API 35). Formatting, Clippy, Android lint and native alignment checks ran locally.
+- A temporary loopback HTTPS fixture served a Nova demo file with simulated Jellyfin and WebDAV responses. Linux signed in, searched, streamed, signed out, saved a WebDAV copy and played it after disconnect. No real private account was used.
+- Linux and the Android emulator returned live catalog results, including artist or album metadata and charts, and played a public-domain recording from the search results. Tests used silent audio sinks. Translation batching and validation used synthetic text. A live translation provider, physical Android device, native Windows UI and Mac UI were not tested.
+- Check GitHub Actions for release builds on each OS. See [section 2](section-2.md) for limitations.
 
 ## 0.3.1 local checks
 

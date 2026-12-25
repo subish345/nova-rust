@@ -166,6 +166,9 @@ fn xspf(parent: &Url, body: &str) -> Result<Value> {
 }
 
 pub(super) fn browse(raw: &str) -> Result<Value> {
+    browse_with_auth(raw, None)
+}
+pub(super) fn browse_with_auth(raw: &str, auth: Option<&str>) -> Result<Value> {
     let mut u = Url::parse(raw).map_err(|_| INVALID)?;
     if !safe(&u) || u.as_str().len() > 4096 {
         return Err(INVALID);
@@ -191,6 +194,17 @@ pub(super) fn browse(raw: &str) -> Result<Value> {
                     .into(),
             )
     };
+    let mut request = request;
+    if let Some(auth) = auth {
+        if playlist {
+            return Err(INVALID);
+        }
+        request
+            .as_mut()
+            .map_err(|_| INVALID)?
+            .headers_mut()
+            .insert("Authorization", auth.parse().map_err(|_| INVALID)?);
+    }
     list(&u, &send(request)?, playlist)
 }
 #[cfg(test)]

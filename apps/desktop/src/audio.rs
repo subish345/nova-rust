@@ -112,6 +112,19 @@ enum Repeat {
     All,
 }
 
+#[derive(Default)]
+struct Silence(f64);
+impl Silence {
+    fn skip(&mut self, frame: Frame, interval: f64) -> bool {
+        if frame[0].abs().max(frame[1].abs()) > 0.0002 {
+            self.0 = 0.;
+            return false;
+        }
+        self.0 += interval;
+        self.0 > 0.35
+    }
+}
+
 struct Player {
     tracks: Vec<Track>,
     index: usize,
@@ -128,6 +141,8 @@ struct Player {
     volume: f32,
     speed: f64,
     crossfade: f64,
+    skip_silence: bool,
+    quiet: Silence,
     spatial: bool,
     gains: [f64; 5],
     dsp: Dsp,
@@ -154,6 +169,8 @@ impl Default for Player {
             volume: 1.,
             speed: 1.,
             crossfade: 0.,
+            skip_silence: false,
+            quiet: Silence::default(),
             spatial: false,
             gains: [0.; 5],
             dsp: Dsp::new(48_000, [0.; 5], 1.),
@@ -190,7 +207,7 @@ impl Player {
             "position": self.position, "duration": duration, "playing": self.playing,
             "ended": self.ended, "timer": timer, "src": track.map(|t| &t.src),
             "rate": current.map_or(0, |d| d.rate), "channels": current.map_or(0, |d| d.channels),
-            "outputRate": self.output_rate, "outputChannels": self.output_channels
+            "skipSilence":self.skip_silence,"outputRate": self.output_rate, "outputChannels": self.output_channels
         });
         if let Some(message) = self.error {
             s["error"] = message.into();
@@ -226,6 +243,10 @@ impl Player {
             Some("spatial") => {
                 self.spatial = input["value"].as_bool().ok_or("Expected a boolean")?
             }
+            Some("skipSilence") => {
+                self.skip_silence = input["value"].as_bool().ok_or("Expected a boolean")?;
+                self.quiet = Silence::default();
+            }
             Some("crossfade") => self.crossfade = number("value")?.clamp(0., 12.),
             Some("repeat") => {
                 self.repeat = serde_json::from_value(input["mode"].take())
@@ -251,6 +272,7 @@ impl Player {
     }
 
     fn load(&mut self, tracks: Vec<Track>, index: usize, at: f64, start: bool) {
+        self.quiet = Silence::default();
         let index = index.min(tracks.len().saturating_sub(1));
         let keep = self
             .tracks
@@ -276,6 +298,7 @@ impl Player {
     }
 
     fn seek(&mut self, at: f64) {
+        self.quiet = Silence::default();
         let duration = self.tracks.get(self.index).map_or(0., |t| t.duration);
         self.position = at.clamp(
             0.,
@@ -353,7 +376,21 @@ impl Player {
     fn render(&mut self) -> Option<Frame> {
         let interval = self.speed / self.output_rate as f64;
         let current = self.current.as_mut()?;
-        match current.read(interval) {
+        let mut sample = current.read(interval);
+        // Bound work per callback and preserve a lead-in for each quiet passage.
+        if self.skip_silence {
+            for _ in 0..4096 {
+                let Read::Frame(frame) = sample else { break };
+                if current.left() <= self.crossfade * self.speed
+                    || !self.quiet.skip(frame, interval)
+                {
+                    break;
+                }
+                self.position = current.position;
+                sample = current.read(interval);
+            }
+        }
+        match sample {
             Read::Frame(mut frame) => {
                 self.position = current.position;
                 if let Some(next) = &mut self.next {
@@ -389,6 +426,7 @@ impl Player {
                         .take()
                         .unwrap_or_else(|| Deck::new(index, &self.tracks[index], 0.));
                     self.index = index;
+                    self.quiet = Silence::default();
                     self.position = incoming.position;
                     self.current = Some(incoming);
                     // Do not insert silence or wait for a UI tick between tracks.

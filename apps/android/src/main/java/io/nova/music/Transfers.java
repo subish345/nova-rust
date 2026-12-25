@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.UUID;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Finite, user-requested direct audio transfers. No credentials, cookies or background polling. */
+/** Finite, user-requested direct audio transfers. Private requests use native session headers. */
 final class Transfers {
     private static final long LIMIT = 256L * 1024 * 1024;
     private final Context app;
@@ -36,10 +36,12 @@ final class Transfers {
     }
 
     JSONObject download(String address, String title) throws Exception {
-        URL url = publicLink(address);
+        String[] media=LibraryTransport.resolve(address,true);
+        URL url = publicLink(media[0]);
         for (int hops = 0; hops <= 4; hops++) {
             HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
             try {
+                if(media.length>1)connection.setRequestProperty("Authorization",media[1]);
                 connection.setUseCaches(false);
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(12000);
@@ -48,6 +50,7 @@ final class Transfers {
                 connection.setRequestProperty("Accept", "audio/*, application/octet-stream");
                 int code = connection.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    if(media.length>1)throw new IOException("Private media redirects are disabled");
                     url = publicLink(new URL(url, connection.getHeaderField("Location")).toString());
                     continue;
                 }
