@@ -6,12 +6,12 @@ import {forEngine} from '../model.js'
 
 test('every built-in stream points to a distinct Commons MP3 and has searchable metadata',()=>{
   const all=recordings
-  assert.equal(all.length,299)
+  assert.equal(all.length,313)
   for(const key of ['page','id','src'])assert.equal(new Set(all.map(t=>t[key])).size,all.length)
   for(const t of all){
     assert.ok(t.remote&&t.publicDomain&&t.artist&&t.title&&t.album&&t.duration>0)
     assert.equal(t.id,'net-pd-'+t.page)
-    assert.match(t.src,/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/transcoded\/[^?#]+\.flac\.mp3$/)
+    assert.match(t.src,/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/transcoded\/[^?#]+\.(flac|ogg)\.mp3$/)
   }
   assert.ok(forEngine(all).every(t=>!t.src))
 })

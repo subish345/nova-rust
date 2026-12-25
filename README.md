@@ -1,10 +1,12 @@
-# Nova 0.4.0
+# Nova 0.4.1
 
 [Download Nova](https://github.com/subish345/nova-rust/releases/latest) · [Builds and tests](https://github.com/subish345/nova-rust/actions)
 
 Type any title in the main search bar and press **Enter** or tap **Search online**. The **Play in Nova** section lists playable copies first. Connect a Jellyfin server, a private WebDAV folder or a file playlist under **Online → Connect library**. No external music app is needed to play those files. Catalog listings alone do not supply a licensed stream.
 
-Try **Grieg** to hear a recording without connecting anything. [Sources and privacy](docs/online.md) · [Section 2 coverage](docs/section-2.md)
+**Moving from Niko Music?** Choose **Settings → Niko Music → Import Niko settings**, select a v1 JSON backup and review the changes. Nova skips credentials and account data. Use **Settings → Music connections** to connect your own accounts. Swipe right on a song row to play it next.
+
+Try **Gokul** or **Grieg** to hear a recording without connecting anything. [Sources and privacy](docs/online.md) · [Section 2 coverage](docs/section-2.md)
 
 Nova is a music player for Android and desktop. Open **After Hours** to try the six included instrumentals, or choose **Add music** to play your own files. The library, playlists, lyrics and sound controls work offline. Listen Together is optional.
 

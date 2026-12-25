@@ -188,3 +188,18 @@ fn silence_detection_keeps_short_pauses_and_resets_on_either_channel() {
         assert!(silence.skip([0.; 2], 0.5));
     }
 }
+
+#[test]
+fn timer_fades_without_changing_user_volume() {
+    let mut p = player();
+    let start = Instant::now();
+    p.deadline = Some(start + Duration::from_secs(20));
+    p.command(json!({"op":"timerFade","value":true})).unwrap();
+    let volume = p.volume;
+    p.check_deadline(start + Duration::from_secs(15));
+    assert!((p.timer_gain - 0.5).abs() < 0.0001);
+    assert_eq!(p.volume, volume);
+    p.check_deadline(start + Duration::from_secs(20));
+    assert!(!p.playing);
+    assert_eq!(p.timer_gain, 1.);
+}

@@ -1,4 +1,11 @@
-# Nova 0.4.0 verification
+# Nova 0.4.1 verification
+
+- Passed locally on Linux with 67 Rust tests including optional checks, 34 JavaScript tests, 5 Android instrumentation tests on API 35, Rust formatting and Clippy, Android lint and APK validation. Linux and Windows compiled locally.
+- On a muted Android emulator a search for Gokul found a new recording. Swiping right queued it and Next started playback with an advancing media session. A synthetic Niko v1 file changed four settings after review, skipped the name and restored the original preferences on undo. The emulator used a test profile.
+- All 313 metadata entries passed automated checks. The 14 added MP3 endpoints returned audio to range requests. Provider testing used no real user credentials. Real Last.fm submissions and authenticated Spotify or YouTube access remain unverified. The macOS workflow runs tests on Intel and cross-compiles the Apple Silicon binaries, checking their architecture. No physical phone, Mac or Windows UI tests were performed.
+- See [coverage](section-2.md) for remaining features.
+
+## 0.4.0 verification
 
 - Local tests passed for Rust (63 including optional checks), JavaScript (29) and Android instrumentation (5 on API 35). Formatting, Clippy, Android lint and native alignment checks ran locally.
 - A temporary loopback HTTPS fixture served a Nova demo file with simulated Jellyfin and WebDAV responses. Linux signed in, searched, streamed, signed out, saved a WebDAV copy and played it after disconnect. No real private account was used.

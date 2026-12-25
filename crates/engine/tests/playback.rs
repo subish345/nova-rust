@@ -311,3 +311,12 @@ fn streaming_is_searchable_but_never_starts_after_a_local_queue() {
     assert_eq!(end["stopped"], true);
     assert_eq!(end["state"]["queue"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn avoid_recent_keeps_history_searchable() {
+    let result = run(
+        json!({"tracks":catalog(),"state":{"history":["a","b"]},"avoidRecent":true,"query":"dawn","action":{"type":"init"}}),
+    );
+    assert!(result["results"].as_array().unwrap().contains(&json!("a")));
+    assert!(!result["picks"].as_array().unwrap().contains(&json!("a")));
+}

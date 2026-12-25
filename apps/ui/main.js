@@ -1,3 +1,4 @@
+import {nikoPrefs,moodTracks} from './niko.js'
 import {looks,options,applyLook} from './appearance.js'
 import './appearance.css'
 import '@fontsource-variable/manrope/index.css'
@@ -40,7 +41,7 @@ function save(){
 function dirty(){clearTimeout(saveTimer);saveTimer=setTimeout(save,240)}
 function apply(type='init',payload={}){
   const job=sequence.then(async()=>{
-    const r=await engine({state:m.state,action:{type,...payload},tracks:m.catalog,query:m.query,field:m.field})
+    const r=await engine({state:m.state,avoidRecent:m.settings.freshPicks,action:{type,...payload},tracks:m.catalog,query:m.query,field:m.field})
     Object.assign(m,{state:r.state,picks:r.picks,results:r.results.filter(id=>m.visible.has(id)),canUndo:r.canUndo})
     if(type!=='init')dirty()
     return r
@@ -79,6 +80,12 @@ function progress(){
     document.querySelectorAll('.pos').forEach(el=>el.textContent=clock(m.pos))
     document.querySelectorAll('.dur').forEach(el=>el.textContent=clock(m.duration))
     document.querySelectorAll('[data-range=seek]').forEach(el=>{el.max=m.duration||1;el.value=m.pos;paint(el)})
+  }
+  const preview=$('#lyricPreview')
+  if(preview){
+    const line=m.lines[0]?.timed&&m.settings.lyricsSync?Math.max(0,timeLine(m.lines,m.pos*1000-m.settings.offset)):0
+    const label=m.lines[line]?.text||'Open lyrics'
+    if(preview.textContent!==label)preview.textContent=label
   }
   if(m.page==='lyrics'&&m.settings.lyricsSync&&m.lines[0]?.timed){
     const n=timeLine(m.lines,m.pos*1000-m.settings.offset)
@@ -133,7 +140,7 @@ function openPage({page,detail,scroll=0,tab,query}){
   m.page=page;m.detail=detail;m.limit=100;m.detailQuery='';m.detailOrder='added'
   if(tab)m.tab=tab
   if(query!==undefined)m.query=query
-  if(page==='lyrics')run(async()=>{await lyricText();if(m.page==='lyrics')render()})
+  if(page==='lyrics'||(page==='player'&&m.settings.previewLyrics))run(async()=>{await lyricText();if(m.page==='lyrics')render();else progress()})
   if(page==='search'){$('#search').value=m.query;search()}
   render();$('main').scrollTop=scroll
 }
@@ -166,7 +173,7 @@ async function loadQueue(position,playing){
   loaded=false
   await native('play',{tracks:tracksForNative(),index:Math.max(0,m.state.index),position,playing})
   loaded=m.state.index>=0;m.playing=loaded&&playing
-  if(m.page==='lyrics')await lyricText()
+  if(m.page==='lyrics'||(m.page==='player'&&m.settings.previewLyrics))await lyricText()
   dirty()
 }
 const party=new Party({
@@ -279,7 +286,7 @@ async function poll(){
     online.tick(data)
     lastPoll=now;listenId=m.current.id
     m.status=data;m.pos=data.position;m.playing=data.playing;loaded=true
-    if(redraw){if(m.page==='lyrics')await lyricText();render()}
+    if(redraw){if(m.page==='lyrics'||(m.page==='player'&&m.settings.previewLyrics))await lyricText();render()}
     else progress()
     if(data.ended&&!was.ended&&m.room&&m.you?.isHost)party.command('pause',{positionMs:Math.round(m.pos*1000)})
     if(data.ended&&!was.ended&&!m.room&&m.settings.autoplay)await transport('next',{ended:true,autoplay:true})
@@ -374,10 +381,38 @@ async function action(act,v){
     case 'offset':p.offset=+v?Math.max(-5000,Math.min(5000,p.offset+(+v))):0;break
     case 'resetLook':Object.assign(p,looks);toast('Nova style restored');break
     case 'eraseQueries':p.searches=[];toast('Search history cleared');break
+    case 'mood':return go('detail',{name:v,ids:moodTracks(distinctTracks(m.tracks),v,s.dislikes)})
+    case 'nikoImport':{
+      if(m.room)throw Error('Leave the room before importing settings')
+      const raw=await native('settingsFile')
+      if(!raw)return
+      const patch=nikoPrefs(raw)
+      for(const field of android?['spatial','crossfade','hideVolume']:['stopRemoved','wifiOnly','hideStatus'])delete patch[field]
+      if(!Object.keys(patch).length)throw Error('No compatible preferences for this device')
+      m.pendingNiko=patch
+      const rows=Object.entries(patch).map(([key,value])=>{
+        const label=key[0].toUpperCase()+key.slice(1).replace(/[A-Z]/g,c=>' '+c.toLowerCase())
+        const show=v=>v===true?'On':v===false?'Off':String(v)
+        return '<div class="setting">'+esc(label)+'<span>'+esc(show(p[key]))+' → '+esc(show(value))+'</span></div>'
+      }).join('')
+      return modal('Review Niko settings','<p>Only these preferences will change. Accounts, listening history and library files stay separate.</p>'+rows+b('nikoApply','Apply settings','Check','pill primary'))
+    }
+    case 'nikoApply':case 'nikoUndo':{
+      const undo=act==='nikoUndo',patch=undo?m.lastNiko:m.pendingNiko
+      if(!patch||m.room)return
+      const old=Object.fromEntries(Object.keys(patch).map(key=>[key,p[key]]))
+      Object.assign(p,patch)
+      try{await preferences();await apply()}
+      catch(error){Object.assign(p,old);await preferences();throw error}
+      m.lastNiko=undo?null:old;m.pendingNiko=null
+      toast(undo?'Settings restored':'Niko settings applied')
+      break
+    }
     case 'switch':
       if(v==='hostOnly')return party.command('setHostOnlyControl',{enabled:!m.room.hostOnlyControl})
-      if(v==='spatial'||v==='skipSilence')await setting(v,!p[v])
+      if(v==='spatial'||v==='skipSilence'||v==='timerFade')await setting(v,!p[v])
       else p[v]=!p[v]
+      if(v==='freshPicks')await apply()
       break
     case 'preset':await native('eq',{gains:presets[v]});p.gains=presets[v].slice();break
     case 'timer':return modal('Sleep timer',[[0,'Off'],[-1,'After this track'],[900,'15 minutes'],[1800,'30 minutes'],[2700,'45 minutes'],[3600,'1 hour']].map(([val,label])=>item('setTimer',label,'Timer',val)).join(''))
@@ -482,11 +517,30 @@ async function setting(key,value){
 }
 async function preferences(){
   const p=m.settings
+  await native('timerFade',{value:p.timerFade})
   await native('skipSilence',{value:p.skipSilence});await native('volume',{value:p.volume});await native('speed',{value:p.speed})
   await native('repeat',{mode:m.state.repeat})
   if(!android){await native('spatial',{value:p.spatial});await native('crossfade',{value:p.crossfade})}
   await native('eq',{gains:p.gains}).catch(toast)
 }
+let swipe
+document.addEventListener('touchstart',e=>{
+  const el=e.target.closest('.track .lead[data-act=track],.songHit[data-act=netListen]')
+  const point=e.touches[0]
+  swipe=m.settings.swipeNext&&el&&e.touches.length===1&&!m.room?
+    {el,x:point.clientX,y:point.clientY}:null
+},{passive:true})
+document.addEventListener('touchcancel',()=>{swipe=null})
+document.addEventListener('touchend',e=>{
+  const start=swipe,point=e.changedTouches[0]
+  swipe=null
+  if(!start||!start.el.isConnected||m.room||point.clientX-start.x<68||Math.abs(point.clientY-start.y)>35)return
+  e.preventDefault()
+  const {act,val}=start.el.dataset
+  if(act==='netListen')return run(()=>online.action('netNext',val))
+  const [slot,i]=val.split(':'),id=m.lists[slot]?.[+i]
+  if(id)run(async()=>{await transport('enqueue',{id,next:true});toast('Playing next')})
+},{passive:false})
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]')
   if(el&&!el.disabled)run(()=>action(el.dataset.act,el.dataset.val||''))

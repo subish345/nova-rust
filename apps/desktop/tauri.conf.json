@@ -1,7 +1,7 @@
 {
   "productName": "Nova",
   "identifier": "io.nova.music",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "build": { "frontendDist": "../ui/dist", "beforeBuildCommand": "npm --prefix ../ui run build" },
   "app": {
     "withGlobalTauri": true,

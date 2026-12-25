@@ -64,7 +64,7 @@ fn valid_id(id: &str) -> bool {
 }
 fn jelly_login(root: &Url, user: &str, password: &str) -> Result<(String, String, bool)> {
     let auth = format!(
-        "MediaBrowser Client=\"Nova\", Device=\"Nova Music\", DeviceId=\"{}\", Version=\"0.4.0\"",
+        "MediaBrowser Client=\"Nova\", Device=\"Nova Music\", DeviceId=\"{}\", Version=\"0.4.1\"",
         nonce()?
     );
     let data = parse(send(

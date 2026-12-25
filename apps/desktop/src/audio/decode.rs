@@ -77,7 +77,7 @@ async fn remote(src: &str, cancel: CancellationToken) -> Result<Remote, &'static
     }
     let client = builder
         .https_only(true)
-        .user_agent("NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)")
+        .user_agent("NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)")
         .connect_timeout(Duration::from_secs(8))
         .read_timeout(Duration::from_secs(15))
         .build()

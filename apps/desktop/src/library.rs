@@ -36,15 +36,15 @@ fn text(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
 }
 
-pub fn spotify_export() -> Result<Value, String> {
+pub fn json_file() -> Result<Value, String> {
     let Some(path) = FileDialog::new()
-        .add_filter("Spotify data", &["json"])
+        .add_filter("JSON data", &["json"])
         .pick_file()
     else {
         return Ok(json!(""));
     };
     const LIMIT: u64 = 8 * 1024 * 1024;
-    const INVALID: &str = "Select a UTF-8 Spotify JSON file up to 8 MiB.";
+    const INVALID: &str = "Select a UTF-8 JSON file up to 8 MiB.";
     let file = fs::File::open(path).map_err(|_| INVALID)?;
     let mut data = String::new();
     std::io::Read::read_to_string(&mut std::io::Read::take(file, LIMIT + 1), &mut data)
@@ -248,7 +248,7 @@ impl Library {
         }
         let client = builder
             .https_only(true)
-            .user_agent("NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)")
+            .user_agent("NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)")
             .timeout(Duration::from_secs(300))
             .build()
             .map_err(|_| "Could not start download")?;

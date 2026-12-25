@@ -1,6 +1,7 @@
 //! Native metadata clients. Service results are deliberately not player sources.
 mod connected;
 pub use connected::resolve_media;
+mod lastfm;
 mod listens;
 mod personal;
 mod spotify;
@@ -24,7 +25,7 @@ static HTTP: LazyLock<Agent> = LazyLock::new(|| {
             .build(),
     );
     builder
-        .user_agent("NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)")
+        .user_agent("NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)")
         .https_only(true)
         .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(16)))
@@ -218,9 +219,13 @@ pub fn request(a: &Value) -> Result<Value> {
             let mut s = spotify::status(YOUTUBE.lock().unwrap().is_some());
             s["listenbrainz"] = json!(listens::connected());
             connected::status(&mut s);
+            s["lastfm"] = json!(lastfm::state());
             Ok(s)
         }
         "serverConnect" | "serverPage" | "serverDisconnect" => connected::handle(a),
+        "lastfmStart" | "lastfmStop" | "lastfmFinish" | "lastfmNow" | "lastfmListen" => {
+            lastfm::handle(a)
+        }
         "listenKey" => listens::connect(text(&a["key"])),
         "scrobble" => listens::submit(a),
         "catalog" | "charts" | "albumSongs" | "artistSongs" => catalog(a),

@@ -1,3 +1,4 @@
+import {spotifyPlaylist,musicVideos} from './niko.js'
 import {downloadable,compareVersions} from './library-tools.js'
 import {songIndex,collectLibrary,downloadQueue} from './playable.js'
 import {native} from './bridge.js'
@@ -12,7 +13,8 @@ const icons={songs:'AudioLines',catalog:'Search',jellyfin:'Library',spotify:'Dis
 const call=(method,parameters={})=>native('online',{...parameters,method})
 const n={source:'songs',scanId:0,account:{},rows:[],draft:'',serial:0,folders:[]}
 const pill=(act,label,symbol,value='',style='soft')=>b('net'+act,label,symbol,'pill '+style,value,17)
-const countListen=listenCounter()
+const countListen=listenCounter(),countLast=listenCounter()
+let nowKey=''
 const ready=()=>['songs','catalog','personal'].includes(n.source)||n.account[n.source]
 const connect=source=>pill('Setup',source==='youtube'?'Add API key':'Connect Spotify','Link2',source,'primary')
 const librarySearch={scope:'all',limit:20}
@@ -29,7 +31,7 @@ function libraryResults(m){
     const playing=m.current.id===t.id&&m.playing
     return `<div class="netrow playable ${playing?'current':''}">
       <button class="songHit" data-act="netListen" data-val="${i}" aria-label="${playing?'Pause':'Play'} ${esc(t.title)}">
-       ${cover(t)}<span class="caption"><strong>${esc(t.title)}</strong><small>${esc(t.artist)} · ${t.demo?'Nova Sessions':t.publicDomain?'Musopen':t.provider==='jellyfin'?'Jellyfin':t.provider==='webdav'?'WebDAV':t.remote?'Online':'On device'}${t.duration?' · '+clock(t.duration):''}</small></span>
+       ${cover(t)}<span class="caption"><strong>${esc(t.title)}</strong><small>${esc(t.artist)} · ${t.demo?'Nova Sessions':t.publicDomain?(t.genre==='Classical'?'Musopen':t.genre):t.provider==='jellyfin'?'Jellyfin':t.provider==='webdav'?'WebDAV':t.remote?'Online':'On device'}${t.duration?' · '+clock(t.duration):''}</small></span>
       </button>
       ${ib('netNext','Play next','CornerDownRight',i)}${ib('netListen',playing?'Pause':'Play',playing?'Pause':'Play',i,'play')}
     </div>`
@@ -82,7 +84,7 @@ function connections(m){
   if(sp&&account.pending)return `<div class="actions"><p>Finish signing in through your browser.</p>${pill('Disconnect','Cancel','X','spotify')}</div>`
   const file=sp?pill('ExportFile','Import Spotify JSON','FileMusic'):''
   if(!ready())return `<div class="actions">${connect(n.source)}${file}${sp&&account.problem?'<p>'+esc(account.problem)+'</p>':''}</div>`
-  return `<div class="actions">${sp?pill('SpotifyBrowse','Liked Songs','Heart','liked')+pill('SpotifyBrowse','Playlists','ListMusic','playlists')+file:pill('VideoList','Public playlist','ListMusic')}
+  return `<div class="actions">${sp?pill('SpotifyBrowse','Liked Songs','Heart','liked')+pill('SpotifyBrowse','Playlists','ListMusic','playlists')+pill('SpotifyLink','Playlist link','Link2')+file:pill('VideoList','Public playlist','ListMusic')}
     ${pill('Disconnect',sp?'Disconnect':'Remove key','X',n.source,'outline')}</div>`
 }
 function resultRow(r,i,match){
@@ -168,7 +170,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
     try{
       const page=await call(spec.method,{...spec,cursor:more?n.next:''})
       if(serial!==n.serial)return
-      n.rows.push(...page.items)
+      n.rows.push(...(spec.method==='youtube'&&m.settings.musicOnly?musicVideos(page.items):page.items))
       if(spec.method==='personal')n.allFiles=n.rows
       if(spec.method==='serverPage'&&page.items.length)await mergeTracks(page.items)
       if(serial!==n.serial)return
@@ -185,6 +187,15 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
     const track=m.current
     const time=countListen({enabled:n.account.listenbrainz&&!track.demo&&!track.remote,playing:data.playing,
       key:m.state.queue[m.state.index]?.key,duration:data.duration||track.duration,now:performance.now(),time:Math.floor(Date.now()/1000)})
+    const active=n.account.lastfm==='ready'&&!track.demo&&!track.remote
+    const key=m.state.queue[m.state.index]?.key
+    const started=countLast({enabled:active&&m.settings.lastScrobble,playing:data.playing,key,
+      duration:data.duration||track.duration,now:performance.now(),time:Math.floor(Date.now()/1000)})
+    if(active&&data.playing&&key&&key!==nowKey&&m.settings.lastNow){
+      nowKey=key
+      call('lastfmNow',{title:track.title,artist:track.artist,album:track.album,time:Math.floor(Date.now()/1000)}).catch(()=>toast('Last.fm now playing unavailable'))
+    }
+    if(started)call('lastfmListen',{time:started,title:track.title,artist:track.artist,album:track.album}).catch(()=>toast('Last.fm could not save this listen'))
     if(time)call('scrobble',{time,title:track.title,artist:track.artist,album:track.album}).catch(()=>toast('Could not submit this listen to ListenBrainz'))
   }
   async function scan(url,privatePage=null){
@@ -336,9 +347,9 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
       }
       case 'netUpdate':{
         const result=await call('release')
-        const newer=compareVersions(result.tag,'0.4.0')>0
+        const newer=compareVersions(result.tag,'0.4.1')>0
         const address='https://github.com/subish345/nova-rust/releases/tag/'+result.tag
-        return modal(newer?'Update available':'Release information','<p>Installed 0.4.0 · GitHub '+esc(result.tag)+'</p><p>'+result.assets.map(esc).join('<br>')+'</p>'+input('releaseUrl','Download page',address,'','text','readonly')+pill('CopyRelease','Copy link','Copy'))
+        return modal(newer?'Update available':'Release information','<p>Installed 0.4.1 · GitHub '+esc(result.tag)+'</p><p>'+result.assets.map(esc).join('<br>')+'</p>'+input('releaseUrl','Download page',address,'','text','readonly')+pill('CopyRelease','Copy link','Copy'))
       }
       case 'netCopyRelease':await navigator.clipboard.writeText($('#releaseUrl').value);return toast('Release link copied')
       case 'netFindCopy':{
@@ -376,11 +387,30 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
         n.draft=''
         librarySearch.scope='cloud';librarySearch.limit=20;tab('songs')
         return $('#netQuery')?.focus({preventScroll:true})
-      case 'netSettings':return modal('Music connections',pill('Sources','My music servers','Library')+ ['spotify','youtube','personal','listenbrainz'].map(key=>{
+      case 'netSpotifyLink':return modal('Spotify playlist',input('spLink','Playlist URL, URI or ID','','https://open.spotify.com/playlist/…')+pill('OpenSpotifyList','Find matching songs','ListMusic','','primary'))
+      case 'netOpenSpotifyList':return load({method:'playlist',playlist:spotifyPlaylist($('#spLink').value),name:'Spotify playlist'})
+      case 'netLast':return modal('Connect Last.fm','<p>Use your own Last.fm API application. Approval opens Last.fm in your browser. The API credentials and authorization last for this session. Once approved, Nova shares the artist, title, album and time for local music. You can configure this in Settings.</p>'+
+        input('lastKey','API key','','','password','autocomplete="off"')+input('lastSecret','Shared secret','','','password','autocomplete="off"')+
+        pill('LastStart','Approve on Last.fm','ArrowUpRight','','primary'))
+      case 'netLastStart':{
+        const key=$('#lastKey').value.trim(),secret=$('#lastSecret').value.trim()
+        $('#lastKey').value='';$('#lastSecret').value=''
+        await call('lastfmStart',{key,secret});await status()
+        return action('netSettings')
+      }
+      case 'netLastFinish':
+        await call('lastfmFinish');await status()
+        return toast('Last.fm connected')
+      case 'netLastStop':
+        await call('lastfmStop');nowKey='';countLast({enabled:false});await status()
+        return toast('Last.fm disconnected')
+      case 'netSettings':return modal('Music connections',
+        (n.account.lastfm==='pending'?b('netLastFinish','Finish Last.fm sign-in','Check','navlink'):'')+
+        (n.account.lastfm?b('netLastStop',n.account.lastfm==='pending'?'Cancel Last.fm sign-in':'Disconnect Last.fm','X','navlink'):b('netLast','Connect Last.fm','AudioLines','navlink'))+pill('Sources','My music servers','Library')+ ['spotify','youtube','personal','listenbrainz'].map(key=>{
         if(key==='listenbrainz')return b(n.account.listenbrainz?'netDisconnect':'netSetup',n.account.listenbrainz?'Disconnect ListenBrainz':'Connect ListenBrainz','AudioLines','navlink',key)
         const on=n.account[key]||(key==='spotify'&&n.account.pending)
         return b(on?'netDisconnect':'netSetup',on?(key==='youtube'?'Remove YouTube key':'Disconnect Spotify'):key==='personal'?'Connect my files':'Connect '+names[key],icons[key],'navlink',key)
-      }).join('')+'<p>Connections last for this app session. Only Spotify sign-in uses your browser.</p>')
+      }).join('')+'<p>Connections last for this app session. Spotify and Last.fm authorization use your browser.</p>')
       case 'netSetup':return setup(v)
       case 'netConfirm':{
         const value=$('#netValue').value.trim()

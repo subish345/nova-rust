@@ -29,11 +29,13 @@ In Lyrics, **Translate** sends the selected song's lyric text to a LibreTranslat
 
 **Play online** opens the searchable collection in Nova. Type **Grieg**, **Chopin nocturne** or **Goldberg Variations**, then tap a song. Use the Online filter to save a narrowed selection of up to 100 tracks as an offline playlist. Nova prefers an existing download on subsequent plays. Hide the extra home row in **Settings → Home and library → Stream in Nova**.
 
-The 299 recordings come from the [Musopen Kickstarter Project](https://commons.wikimedia.org/wiki/Category:Musopen_Kickstarter_Project) and [Set Chopin Free](https://commons.wikimedia.org/wiki/Category:Set_Chopin_Free). The app ships an index. Playing or downloading a recording uses Wikimedia Commons' MP3 transcode over HTTPS. No account, provider API key or web player is involved. The host receives normal connection information, including the listener’s IP address. Availability and buffering depend on the host and network.
+Of the 313 built-in streams, 299 come from the [Musopen Kickstarter Project](https://commons.wikimedia.org/wiki/Category:Musopen_Kickstarter_Project) and [Set Chopin Free](https://commons.wikimedia.org/wiki/Category:Set_Chopin_Free). The other 14 are historical recordings, including Indian vocals, jazz and blues. [The index](../apps/ui/heritage.json) lists the Commons page ID for each recording. Use the number in place of 74272683 in [this example](https://commons.wikimedia.org/?curid=74272683). Nova ships metadata only. Playing or downloading a recording uses Wikimedia Commons' MP3 transcode over HTTPS. No account, provider API key or web player is involved. The host receives normal connection information, including the listener’s IP address. Availability and buffering depend on the host and network.
 
 Each entry in [the index](../apps/ui/recordings.json) includes the composer, performer and Wikimedia Commons page number. Open `https://commons.wikimedia.org/?curid=PAGE` using that number for the original file description, credits and rights details. [In the Hall of the Mountain King](https://commons.wikimedia.org/?curid=155121287) is one example. The [metadata importer](../scripts/recordings.py) selects only FLAC sources marked Public domain, pd and Copyrighted=False with an HTTPS MP3 derivative. Review changes to the collection and its rights before shipping a new index.
 
 ## Spotify
+
+Select **Playlist link** after connecting to enter an open.spotify.com playlist URL, Spotify playlist URI or ID. Access depends on account permissions. Import saves matching local copies in playlist order.
 
 - **Without signing in**, open Online → Spotify and choose **Import Spotify JSON**. Select a Playlist or YourLibrary JSON file from your unzipped [Spotify account data](https://support.spotify.com/us/article/understanding-my-data/), up to 8 MiB. The file is parsed locally. Select a list to review and import the matching songs. Other export formats may differ.
 - **For in-app results**, register a Spotify developer app with the Web API enabled. Add the exact [redirect URI](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri) `http://127.0.0.1:43821/callback`. Choose **Connect Spotify**, enter the public client ID and approve in the browser on this device. Return to Nova within three minutes. Do not enter a password or client secret in Nova.
@@ -66,3 +68,13 @@ An example playlist for the included samples, if you host them yourself
 ## ListenBrainz
 
 Sharing is off by default. Connect in **Settings → Music connections** with a [ListenBrainz user token](https://listenbrainz.org/settings/). Enabling shares public listening history. The app validates the token and [submits a listen](https://listenbrainz.readthedocs.io/en/latest/users/api/core.html) for an imported local track at least 30 seconds long after half its duration or four minutes of active playback, whichever comes first. It sends the title, artist, album if available and start time. It skips bundled samples and remote streams. Tracking depends on active UI polling, so background time may be undercounted. Failed submissions are not queued.
+
+## Last.fm
+
+Under **Settings → Music connections**, choose **Connect Last.fm**. Enter your own application key and shared secret, approve access on Last.fm and select **Finish Last.fm sign-in** in Nova. This uses [desktop authorization](https://www.last.fm/api/desktopauth). The application secret stays in memory on this device. Disconnect to clear the session. After connection, the player can share artist, title, album and listening time for imported local tracks. The same playback threshold and polling limits as ListenBrainz apply to scrobbling. In **Settings → Last.fm** you can independently turn off now playing and scrobbling.
+
+## Importing preferences
+
+In **Settings → Niko Music** select a v1 JSON backup up to 8 MiB. Review the supported changes and choose **Apply settings**. **Undo last import** restores those fields during the same session. Nova reads an allowlist of appearance, playback, lyrics, queue and discovery settings. It skips credentials, identity, media paths, server URLs, account data and unsupported settings. This is a settings import only. Keep the original backup private.
+
+Mood shortcuts group your available music by genre, album and title. Avoid recent suggestions suppresses recent entries from discovery. YouTube audio preference filters common video titles and promotes Topic channels on the next search. It cannot identify every music video.

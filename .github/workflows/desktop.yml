@@ -53,6 +53,13 @@ jobs:
         run: |
           mkdir -p out
           if [ "$RUNNER_OS" = macOS ]; then
+            if [ "${{ inputs.name }}" = macOS-Apple-Silicon ] && [ "$(uname -m)" = x86_64 ]; then
+              rustup target add aarch64-apple-darwin
+              MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --locked --release --workspace --target aarch64-apple-darwin
+              export CARGO_TARGET_DIR="$PWD/target/aarch64-apple-darwin"
+              test "$(lipo -archs "$CARGO_TARGET_DIR/release/nova")" = arm64
+              test "$(lipo -archs "$CARGO_TARGET_DIR/release/nova-party-server")" = arm64
+            fi
             bash Build-Mac.command --package-only
             mv Nova-macOS-*.zip "out/Nova-${{ inputs.name }}.zip"
           else

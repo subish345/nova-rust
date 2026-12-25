@@ -29,7 +29,7 @@ pub(super) fn connect(token: &str) -> Result<Value> {
     *TOKEN.lock().unwrap() = Some(token.to_owned());
     Ok(json!({}))
 }
-fn metadata(a: &Value) -> Result<Value> {
+pub(super) fn metadata(a: &Value) -> Result<Value> {
     let mut track = json!({});
     for (key, out) in [
         ("title", "track_name"),

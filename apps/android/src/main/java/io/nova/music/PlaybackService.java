@@ -24,7 +24,7 @@ import java.util.List;
 /** Service owns the decoder, audio focus and timers even while the Activity is stopped. */
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class PlaybackService extends MediaLibraryService {
-    static final String AGENT = "NovaMusic/0.4.0 (https://github.com/subish345/nova-rust)";
+    static final String AGENT = "NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)";
     private static PlaybackService active;
     static Player current() { return active != null ? active.player : null; }
     private ExoPlayer player;
@@ -34,9 +34,24 @@ public final class PlaybackService extends MediaLibraryService {
     private Equalizer equalizer;
     private final double[] gains = new double[5];
     private long deadline;
+    private boolean timerFade;
+    private float userVolume = 1f;
+    private final Runnable fadeTick = this::applyVolume;
+    private void applyVolume() {
+        handler.removeCallbacks(fadeTick);
+        long remaining = deadline - SystemClock.elapsedRealtime();
+        float scale = 1f;
+        if (timerFade && deadline > 0) {
+            scale = Math.min(1f, Math.max(0f, remaining / 10000f));
+            if (remaining > 0) handler.postDelayed(fadeTick, Math.max(100, remaining - 10000));
+        }
+        player.setVolume(userVolume * scale);
+    }
+
     private final Runnable stopTimer = () -> {
         deadline = 0;
         player.pause();
+        applyVolume();
     };
 
     @Override public void onCreate() {
@@ -199,7 +214,14 @@ public final class PlaybackService extends MediaLibraryService {
                 player.play();
             }
             case "seek" -> player.seekTo(milliseconds(request.getDouble("position")));
-            case "volume" -> player.setVolume((float) Math.max(0, Math.min(1, request.getDouble("value"))));
+            case "volume" -> {
+                userVolume = (float) Math.max(0, Math.min(1, request.getDouble("value")));
+                applyVolume();
+            }
+            case "timerFade" -> {
+                timerFade = request.getBoolean("value");
+                applyVolume();
+            }
             case "speed" -> player.setPlaybackSpeed((float) Math.max(.5, Math.min(2, request.getDouble("value"))));
             case "skipSilence" -> player.setSkipSilenceEnabled(request.getBoolean("value"));
             case "repeat" -> player.setRepeatMode(switch (request.getString("mode")) {
@@ -219,6 +241,7 @@ public final class PlaybackService extends MediaLibraryService {
                 long delay = milliseconds(Math.min(seconds, 86400));
                 deadline = delay > 0 ? SystemClock.elapsedRealtime() + delay : 0;
                 if (delay > 0) handler.postDelayed(stopTimer, delay);
+                applyVolume();
             }
             default -> throw new IllegalArgumentException("Unknown playback command");
         }

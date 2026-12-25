@@ -1,8 +1,9 @@
+import heritage from './heritage.json' with {type:'json'}
 import catalog from './recordings.json' with {type:'json'}
 
 // Static metadata only. Browsing and typing never contact the audio host.
-export const recordings=catalog.map(({page,...t})=>({
-  ...t,id:'net-pd-'+page,page,publicDomain:true,remote:true,genre:'Classical',format:'MP3'
+export const recordings=[...catalog.slice(0,6),...heritage,...catalog.slice(6)].map(({page,...t})=>({
+  ...t,id:'net-pd-'+page,page,publicDomain:true,remote:true,genre:t.genre||'Classical',format:'MP3'
 }))
 
 export function offlineCopy(file,track){

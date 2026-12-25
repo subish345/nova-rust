@@ -20,7 +20,8 @@ export function replay(year,stats,byId){
   }
   const total=entry.months.reduce((a,b)=>a+b,0)
   const top=[...artists].sort((a,b)=>b[1]-a[1])[0]?.[0]||''
-  const span=total<60000?Math.floor(total/1000)+' seconds':Math.floor(total/60000).toLocaleString()+' minutes'
+  const number=Math.floor(total/(total<60000?1000:60000))
+  const span=number.toLocaleString()+' '+(total<60000?'second':'minute')+(number===1?'':'s')
   const song=byId.get(songs[0]?.[0])?.title||''
   const summary=['Nova Replay '+year,span,top,song].filter(Boolean).join(' · ')
   return {top,span,song,months:entry.months,summary,ids:songs.slice(0,20).map(([id])=>id)}

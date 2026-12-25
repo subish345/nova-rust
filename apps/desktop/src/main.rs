@@ -59,7 +59,7 @@ impl Host {
             "import" => self.library.pick(false),
             "scan" => self.library.pick(true),
             "download" => self.library.download(string("url")?, string("title")?),
-            "spotifyFile" => library::spotify_export(),
+            "spotifyFile" | "settingsFile" => library::json_file(),
             "lyrics" => library::lyrics(),
             "play" => {
                 self.library.validate(&args["tracks"])?;

@@ -136,6 +136,8 @@ struct Player {
     error: Option<&'static str>,
     repeat: Repeat,
     deadline: Option<Instant>,
+    fade_timer: bool,
+    timer_gain: f32,
     after_song: bool,
     stopped_after_song: bool,
     volume: f32,
@@ -164,6 +166,8 @@ impl Default for Player {
             error: None,
             repeat: Repeat::Off,
             deadline: None,
+            fade_timer: false,
+            timer_gain: 1.,
             after_song: false,
             stopped_after_song: false,
             volume: 1.,
@@ -242,6 +246,9 @@ impl Player {
             Some("speed") => self.speed = number("value")?.clamp(0.5, 2.),
             Some("spatial") => {
                 self.spatial = input["value"].as_bool().ok_or("Expected a boolean")?
+            }
+            Some("timerFade") => {
+                self.fade_timer = input["value"].as_bool().ok_or("Expected a boolean")?
             }
             Some("skipSilence") => {
                 self.skip_silence = input["value"].as_bool().ok_or("Expected a boolean")?;
@@ -336,6 +343,13 @@ impl Player {
             self.deadline = None;
             self.pause();
         }
+        self.timer_gain = if self.fade_timer {
+            self.deadline
+                .map(|end| (end.saturating_duration_since(now).as_secs_f32() / 10.).min(1.))
+                .unwrap_or(1.)
+        } else {
+            1.
+        };
     }
 
     fn following(&self) -> Option<usize> {
@@ -412,7 +426,11 @@ impl Player {
                         }
                     }
                 }
-                Some(self.dsp.process(frame, self.volume, self.spatial))
+                Some(
+                    self.dsp
+                        .process(frame, self.volume, self.spatial)
+                        .map(|v| v * self.timer_gain),
+                )
             }
             Read::Pending => None,
             Read::Failed(e) => {

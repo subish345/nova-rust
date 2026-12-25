@@ -1,7 +1,7 @@
 import {languages} from './translation.js'
 import {markets} from './library-tools.js'
 export const looks={theme:'dark',surface:'classic',accent:'violet',font:'nova',compact:false,
-  motion:true,softGlass:false,playerStyle:'artwork',hideVolume:false,showRoom:false,
+  fullBleed:false,motion:true,softGlass:false,playerStyle:'artwork',hideVolume:false,showRoom:false,
   hideStatus:false,showFormat:false,lyricsBlur:false,lyricsSize:'normal',lyricsAlign:'left',lyricsSync:true,offset:0}
 export const options={
   market:markets,language:languages,
@@ -26,7 +26,7 @@ export function applyLook(p,systemLight){
   const light=p.theme==='light'||(p.theme==='system'&&systemLight)
   body.classList.toggle('light',light)
   for(const key of ['surface','accent','font','playerStyle','lyricsSize','lyricsAlign'])body.dataset[key]=p[key]
-  for(const key of ['compact','softGlass','hideVolume','lyricsBlur'])body.classList.toggle(key,Boolean(p[key]))
+  for(const key of ['swipeNext','fullBleed','compact','softGlass','hideVolume','lyricsBlur'])body.classList.toggle(key,Boolean(p[key]))
   body.classList.toggle('still',!p.motion)
   document.querySelector('meta[name="theme-color"]').content=light?'#faf9fc':p.surface==='black'?'#000000':'#0f0f12'
   return light

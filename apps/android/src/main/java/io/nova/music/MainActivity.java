@@ -254,7 +254,7 @@ public final class MainActivity extends Activity {
                             Vault.save(MainActivity.this, data.getString("data"));
                             reply(id, null, null);
                         }
-                        case "lyrics", "scan", "import", "spotifyFile" -> main.post(() -> choose(id, op));
+                        case "lyrics", "scan", "import", "spotifyFile", "settingsFile" -> main.post(() -> choose(id, op));
                         default -> connection.addListener(() -> {
                             if (isDestroyed()) return;
                             try {
@@ -289,7 +289,7 @@ public final class MainActivity extends Activity {
                 else requestPermissions(new String[]{permission}, SCAN);
                 return;
             }
-            boolean export = "spotifyFile".equals(op);
+            boolean export = "spotifyFile".equals(op) || "settingsFile".equals(op);
             boolean lyrics = "lyrics".equals(op);
             boolean document = lyrics || export;
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -334,7 +334,7 @@ public final class MainActivity extends Activity {
                 };
                 reply(id, value, null);
             } catch (Exception e) {
-                reply(id, null, request == SPOTIFY_FILE ? "Choose a Spotify JSON file up to 8 MiB" :
+                reply(id, null, request == SPOTIFY_FILE ? "Choose a JSON file up to 8 MiB" :
                         request == LYRICS ? "Choose a UTF-8 lyrics file up to 1 MB" :
                         "Unable to read these tracks. Choose accessible local audio files.");
             }

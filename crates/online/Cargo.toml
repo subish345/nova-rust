@@ -6,6 +6,7 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 base64 = "0.22"
+md5 = "0.8"
 percent-encoding = "2"
 ring = "0.17"
 roxmltree = "0.21"

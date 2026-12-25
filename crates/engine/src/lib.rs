@@ -20,6 +20,8 @@ pub struct Request {
     pub action: Action,
     pub query: String,
     pub field: Field,
+    #[serde(rename = "avoidRecent")]
+    pub avoid_recent: bool,
     /// For replaying a specific shuffle in tests or on another device.
     pub seed: Option<u64>,
 }
@@ -121,7 +123,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 
 pub fn apply(request: Request) -> Response {
     let mut state = request.state.unwrap_or_default();
-    let catalog = Catalog::new(request.tracks);
+    let catalog = Catalog::new(request.tracks, request.avoid_recent);
     state.reconcile(&catalog);
     let mut stopped = false;
     let mut lines = None;

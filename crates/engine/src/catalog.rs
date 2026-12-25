@@ -33,6 +33,7 @@ pub enum Field {
 pub(crate) struct Catalog {
     tracks: Vec<Track>,
     ids: HashSet<String>,
+    avoid_recent: bool,
 }
 
 /// Latin accents are folded for keyboard search. Diacritics used in other
@@ -115,10 +116,14 @@ fn rank(track: &Track, query: &str, field: Field) -> Option<u32> {
 }
 
 impl Catalog {
-    pub(crate) fn new(mut tracks: Vec<Track>) -> Self {
+    pub(crate) fn new(mut tracks: Vec<Track>, avoid_recent: bool) -> Self {
         let mut ids = HashSet::new();
         tracks.retain(|track| !track.id.is_empty() && ids.insert(track.id.clone()));
-        Self { tracks, ids }
+        Self {
+            tracks,
+            ids,
+            avoid_recent,
+        }
     }
 
     pub(crate) fn has(&self, id: &str) -> bool {
@@ -155,6 +160,9 @@ impl Catalog {
             / 86_400;
         let liked: HashSet<_> = state.likes.iter().collect();
         let mut excluded: HashSet<_> = state.dislikes.iter().collect();
+        if self.avoid_recent {
+            excluded.extend(state.history.iter().take(50));
+        }
         if autoplay {
             excluded.extend(state.queue.iter().map(|entry| &entry.id));
         }

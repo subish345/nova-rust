@@ -62,3 +62,11 @@ body[data-lyrics-size=large] .line{font-size:clamp(25px,3.1vw,45px)}
  .look .band{margin-bottom:4px}
  .pref .setting .actions{gap:3px}
 }
+
+body.swipeNext .track .lead[data-act=track],body.swipeNext .songHit{touch-action:pan-y}
+body.fullBleed[data-player-style=artwork] .albumFocus{max-width:none}
+body.fullBleed[data-player-style=artwork] .albumFocus>.cover{border-radius:0;max-height:55vh;object-fit:cover}
+#lyricPreview{display:block;max-width:100%;margin:6px auto 12px;color:var(--violet);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px) and (orientation:portrait){
+  body.fullBleed[data-player-style=artwork] .albumFocus>.cover{width:100vw;margin-left:calc(50% - 50vw);max-width:none}
+}
