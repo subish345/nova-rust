@@ -141,6 +141,7 @@ function openPage({page,detail,scroll=0,tab,query}){
   if(tab)m.tab=tab
   if(query!==undefined)m.query=query
   if(page==='lyrics'||(page==='player'&&m.settings.previewLyrics))run(async()=>{await lyricText();if(m.page==='lyrics')render();else progress()})
+  if(page==='home')run(()=>online.releases())
   if(page==='search'){$('#search').value=m.query;search()}
   render();$('main').scrollTop=scroll
 }
@@ -152,6 +153,7 @@ function back(forward=false){
 }
 window.novaBack=()=>back()
 function search(){
+  online.suggest()
   clearTimeout(searchTimer)
   searchTimer=setTimeout(()=>run(async()=>{await apply();if(m.page==='search')render()}),130)
 }
@@ -361,8 +363,8 @@ async function action(act,v){
     case 'more':m.limit+=100;break
     case 'artist':case 'album':case 'genre':return go('detail',{name:v,ids:m.tracks.filter(t=>(t[act]||'Other')===v).map(t=>t.id)})
     case 'tab':m.tab=v;m.limit=100;break
-    case 'field':m.field=v;await apply();break
-    case 'query':m.query=v;$('#search').value=v;await apply();break
+    case 'field':m.field=v;online.suggest();await apply();break
+    case 'query':m.query=v;$('#search').value=v;online.suggest();await apply();break
     case 'track':
       if((slot==='quick'||slot==='radio')&&m.playing&&list[+num]===m.current.id)return transport('toggle')
       return transport('play',{ids:list,index:+num})
@@ -413,6 +415,8 @@ async function action(act,v){
       if(v==='spatial'||v==='skipSilence'||v==='timerFade')await setting(v,!p[v])
       else p[v]=!p[v]
       if(v==='freshPicks')await apply()
+      if(v==='chartShelf')run(()=>online.releases())
+      if(v==='suggestOnline')m.suggestions=null
       break
     case 'preset':await native('eq',{gains:presets[v]});p.gains=presets[v].slice();break
     case 'timer':return modal('Sleep timer',[[0,'Off'],[-1,'After this track'],[900,'15 minutes'],[1800,'30 minutes'],[2700,'45 minutes'],[3600,'1 hour']].map(([val,label])=>item('setTimer',label,'Timer',val)).join(''))
@@ -572,7 +576,7 @@ document.addEventListener('change',e=>{
   const pref=e.target.dataset.pref
   if(pref&&options[pref]&&Object.prototype.hasOwnProperty.call(options[pref],e.target.value)){
     if(pref==='language')stopTranslation()
-    m.settings[pref]=e.target.value;dirty();render();return
+    m.settings[pref]=e.target.value;if(pref==='market')online.marketChanged();dirty();render();return
   }
   const key=e.target.dataset.range
   if(key==='seek'){dragSeek=false;run(()=>seek(+e.target.value))}
@@ -619,6 +623,10 @@ async function boot(){
   const active=await native('status')
   if(active.index>=0){started=true;await poll()}
   run(online.status)
+  if(m.page==='home')run(()=>online.releases())
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&m.page==='home')run(()=>online.releases())
+  })
   if(android)await native('ready')
   if(!saved)dirty()
   setInterval(()=>run(poll),350)

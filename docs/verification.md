@@ -1,4 +1,10 @@
-# Nova 0.4.1 verification
+# Nova 0.4.2 verification
+
+- Linux and Android API 35 returned separate 2015 and 2016 albums in a live guest search for Premam. Android opened both track lists and loaded details from the chart shelf. No provider music was downloaded during these checks.
+- Local checks passed for 69 Rust tests, 41 JavaScript tests and 5 Android instrumentation tests. They cover distinct album versions, Unicode, privacy boundaries, refreshed songs independent of charts, stale snapshots, concurrent requests, region changes, cursor loops and suggestion limits. Offline and race cases use synthetic responses. Formatting, Clippy, Android lint and APK verification were also run.
+- This build adds no Google sign-in or subscriber streaming. Authenticated providers, physical Android hardware and native Windows or Mac user interfaces were not exercised locally. Check GitHub Actions for platform builds.
+
+## 0.4.1 verification
 
 - Passed locally on Linux with 67 Rust tests including optional checks, 34 JavaScript tests, 5 Android instrumentation tests on API 35, Rust formatting and Clippy, Android lint and APK validation. Linux and Windows compiled locally.
 - On a muted Android emulator a search for Gokul found a new recording. Swiping right queued it and Next started playback with an advancing media session. A synthetic Niko v1 file changed four settings after review, skipped the name and restored the original preferences on undo. The emulator used a test profile.

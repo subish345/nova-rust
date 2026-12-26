@@ -110,6 +110,23 @@ function hero(m){
   </section>`
 }
 const allBtn=(target='library',name='View all')=>b('page',name,'ChevronRight','textbtn',target,17)
+function chartShelf(m){
+  const shelf=m.releases
+  const region=m.settings.market.toUpperCase()
+  const heading=band('Recent chart releases',ib('netChartRefresh','Refresh releases','RefreshCw','','round'))
+  const status=shelf?.loading?'Refreshing…':shelf?.error?(shelf.time?'Saved results · ':'')+shelf.error:''
+  const updated=shelf?.time?' · '+new Date(shelf.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''
+  const cards=(shelf?.items||[]).map(t=>{
+    const date=new Date(t.released+'T00:00:00Z').toLocaleDateString(undefined,{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'})
+    return `<button class="releaseTile" data-act="netRelease" data-val="${e(t.key)}" aria-label="Details for ${e(t.title)}"><i>${I('Disc3',23)}</i><span class="caption"><small>${e(date)}</small><strong>${e(t.title)}</strong><small>${e(t.artist)}</small></span></button>`
+  }).join('')
+  return `<section class="shelf newMusic">${heading}<p class="sub" role="status">Apple Music · ${e(region+updated)}${status?' · '+e(status):''}</p><div class="releaseRail">${cards}</div></section>`
+}
+function hints(m){
+  const results=m.suggestions
+  if(!results?.rows.length||results.q!==m.query.trim()||!m.settings.suggestOnline)return ''
+  return '<div class="chips hints">'+results.rows.map((row,i)=>b('netSuggestion',row.title+(row.artist&&row.title!==row.artist?' · '+row.artist:''),'Search','pill soft',i)).join('')+'</div>'
+}
 function home(m){
   const mine=m.tracks.filter(t=>!t.demo&&!t.publicDomain).reverse().map(t=>t.id)
   const picks=[...new Set([...mine.slice(0,3),...m.tracks.map(t=>t.id)])].slice(0,6)
@@ -117,6 +134,7 @@ function home(m){
   const p=m.settings
   const showRecent=p.recent&&recent.length
   return (p.featured?hero(m):'')+(p.moods?chips('mood',Object.keys(moods).map(name=>[name,name]),''):'')+(p.quick?`<section class="shelf">${band('Quick picks',allBtn())}${cards(m,picks,'quick')}</section>`:'')+
+    (p.chartShelf?chartShelf(m):'')+
     (p.onlineShelf?`<section class="shelf">${band('Stream in Nova',b('netBrowse','Browse all','ChevronRight','textbtn','',17))}${cards(m,recordings.slice(6,12).map(t=>t.id),'radio')}</section>`:'')+
     (showRecent||p.daily?`<section class="shelf">${band(showRecent?'Recently played':'Your daily mix',allBtn(showRecent?'history':'explore'))}${rows(m,showRecent?recent:m.picks.slice(0,6))}</section>`:'')||
     empty('House','Home is clear','Choose what appears here in Settings.',b('page','Settings','Settings','pill primary','settings')) 
@@ -226,7 +244,7 @@ function settings(m){
       sw('fullBleed','Full-width artwork')+sw('showRoom','Listen Together shortcut')+(android?sw('hideStatus','Hide status bar in player'):sw('hideVolume','Hide volume slider')))}
     ${panel('Lyrics','MicVocal',pick('language','Translation language')+pick('lyricsSize','Text size')+pick('lyricsAlign','Alignment')+sw('previewLyrics','Preview in player')+sw('lyricsSync','Follow timed lyrics')+sw('lyricsBlur','Blur inactive lines')+
       '<div class="setting">Timing offset<div class="actions">'+ib('offset','Earlier by 100 ms','SkipBack','-100')+'<button data-act="offset" data-val="0" title="Reset timing">'+p.offset+' ms</button>'+ib('offset','Later by 100 ms','SkipForward','100')+'</div></div>')}
-    ${panel('Home and library','Library',pick('sort','Song order')+sw('moods','Mood shortcuts')+sw('featured','Featured mix')+sw('quick','Quick picks')+sw('onlineShelf','Stream in Nova')+sw('recent','Recently played')+sw('daily','Daily mix')+sw('saveQueries','Remember local searches')+b('eraseQueries','Clear search history','Trash2','navlink'))}
+    ${panel('Home and library','Library',pick('sort','Song order')+sw('moods','Mood shortcuts')+sw('featured','Featured mix')+sw('quick','Quick picks')+sw('onlineShelf','Stream in Nova')+sw('chartShelf','Recent chart releases')+sw('suggestOnline','Send typing to iTunes for suggestions')+sw('recent','Recently played')+sw('daily','Daily mix')+sw('saveQueries','Remember local searches')+b('eraseQueries','Clear search history','Trash2','navlink'))}
     ${panel('Playback and sources','Headphones',tab('Sound and playback','SlidersVertical','sound')+sw('autoplay','Autoplay similar tracks')+
       (android?sw('wifiOnly','Download only on Wi-Fi')+sw('stopRemoved','Stop when app is dismissed'):'')+
       pick('market','Catalog region')+b('netSources','Music servers','Library','navlink')+b('netSettings','Music connections','Radio','navlink')+b('importMenu','Music sources','FolderPlus','navlink')+tab('Listening stats','ChartNoAxesColumn','stats'))}
@@ -234,7 +252,7 @@ function settings(m){
     ${panel('Last.fm','AudioLines',sw('lastNow','Share now playing')+sw('lastScrobble','Scrobble local music')+b('netSettings','Manage connections','Radio','navlink')+'<p>Sharing starts only when you connect Last.fm for this session.</p>')}
     ${panel('Niko Music','Folder',b('nikoImport','Import Niko settings','Folder','navlink')+(m.lastNiko?b('nikoUndo','Undo last import','RefreshCw','navlink'):'')+'<p>Review compatible settings from a Niko v1 JSON backup. Account data stays out of Nova.</p>')}
     ${panel('Profile','UserRound',input('name','Display name',p.name,'Your name','text','maxlength="32"')+b('name','Save name','Check','pill primary')+b('netUpdate','Check for updates','Download','navlink')+tab('Listen together','Users','room')+
-      '<p>Nova 0.4.1 · '+(android?'Android':'Desktop')+'<br>Typing filters your library on this device. Submitting a search checks iTunes and your connected Jellyfin server. Streaming a built-in recording connects to Wikimedia Commons. Provider searches go to the selected service. Rooms share track details and playback timing. ListenBrainz sharing is optional.</p>')}
+      '<p>Nova 0.4.2 · '+(android?'Android':'Desktop')+'<br>Typing stays local unless online suggestions are on. Chart refresh sends your chosen region to Apple. Submitting a search checks iTunes and your connected Jellyfin server. Streaming a built-in recording connects to Wikimedia Commons. Provider searches go to the selected service. Rooms share track details and playback timing. ListenBrainz sharing is optional.</p>')}
     </div>`
 }
 
@@ -263,7 +281,8 @@ export function content(m) {
     case 'more':return heading('More')+[['Explore','Compass','explore'],['History','History','history'],['Downloads','Download','downloads'],['Play queue','ListMusic','queue'],['Sound','SlidersVertical','sound'],['Listen together','Users','room'],['Statistics','ChartNoAxesColumn','stats'],['Settings','Settings','settings']].map(a=>tab(...a)).join('')
     case 'search':return heading('Search',b('netFromSearch','Search online','Radio','pill primary'))+chips('field',[['all','All'],['title','Songs'],['artist','Artists'],['album','Albums'],['genre','Genres']],m.field)+
       (!m.query&&m.settings.searches.length?section('Recent searches',chips('query',m.settings.searches.map(s=>[s,s]),'')):'')+
-      '<p class="netnotice">Enter searches iTunes and your connected Jellyfin library. Select a song below for immediate playback.</p>'+
+      (m.query.trim()?'<div class="actions">'+b('netMovies','Albums & film soundtracks','Disc3','pill soft')+'</div>':'')+
+      hints(m)+'<p class="netnotice">Enter searches iTunes. Song searches also check your connected Jellyfin library. Select a local result for immediate playback.</p>'+
       (m.results.length?rows(m,m.results):empty('SearchX','No local matches','Search online for this title or connect your own collection.',b('netSources','Connect library','Library','pill soft')))
     case 'sound':return sound(m)
     case 'settings':return settings(m)

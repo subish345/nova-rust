@@ -1,11 +1,11 @@
-# Nova 0.4.1 coverage
+# Nova 0.4.2 coverage
 
 This is a preview. The following table distinguishes the working paths from gaps in the section 2 specification. An entry in the implemented column does not mean every requirement in the category has passed device testing.
 
 | Area | Implemented | Remaining limits |
 | --- | --- | --- |
 | A · Engine | Rust queue identities, shuffle, history, undo, mood filters, discovery exclusions, queue gestures and history visibility, timer with optional fade, speed, silence skipping, decoder and mixer details | Adaptive network quality, hardware telemetry and Android crossfade |
-| B · Catalog | Regional song metadata search, popular songs, artist and album lookup, YouTube Data API search with optional title filtering and public playlist metadata | No direct protected catalog streams, subscriber feeds, signature bypass or anonymous playback resolver |
+| B · Catalog | Guest searches for songs, artists and film albums, optional suggestions, regional charts, offline chart snapshot and track lookup, YouTube Data API search with optional title filtering and public playlist metadata | No direct protected catalog streams, complete new-release feed, Google identity, subscriber feeds, signature bypass or anonymous playback resolver |
 | C · Sources | Device import, folder scans, mounted desktop shares, M3U, XSPF, public and authenticated WebDAV, Jellyfin original audio, metadata matching | No built-in SMB client, uploads, persistent private source registry, addon execution or quality switching |
 | D · Audio | Progressive HTTPS, stereo desktop processing, EQ, limiter, spatial widening, crossfade, Android Media3 playback | No system-wide exclusive output, DSD, direct USB, Cast, FFmpeg fallback or verified bit-perfect path |
 | E · AutoMix | Timed crossfade on desktop | No model-based beat grids, stems, tempo ramps or dual-deck DJ renderer |

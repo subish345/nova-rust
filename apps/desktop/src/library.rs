@@ -248,7 +248,7 @@ impl Library {
         }
         let client = builder
             .https_only(true)
-            .user_agent("NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)")
+            .user_agent("NovaMusic/0.4.2 (https://github.com/subish345/nova-rust)")
             .timeout(Duration::from_secs(300))
             .build()
             .map_err(|_| "Could not start download")?;

@@ -25,7 +25,7 @@ static HTTP: LazyLock<Agent> = LazyLock::new(|| {
             .build(),
     );
     builder
-        .user_agent("NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)")
+        .user_agent("NovaMusic/0.4.2 (https://github.com/subish345/nova-rust)")
         .https_only(true)
         .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(16)))
@@ -100,7 +100,13 @@ fn catalog(a: &Value) -> Result<Value> {
         return Ok(json!({"items":items}));
     }
     let start = offset(a)?;
-    let lookup = matches!(text(&a["method"]), "artistSongs" | "albumSongs");
+    let method = text(&a["method"]);
+    let lookup = matches!(method, "artistSongs" | "albumSongs" | "trackDetail");
+    let entity = match method {
+        "albums" => "album",
+        "artists" => "musicArtist",
+        _ => "song",
+    };
     let mut u = if lookup {
         let key = text(&a["key"]);
         if key.is_empty() || key.len() > 20 || !key.bytes().all(|b| b.is_ascii_digit()) {
@@ -121,22 +127,35 @@ fn catalog(a: &Value) -> Result<Value> {
     };
     u.query_pairs_mut()
         .append_pair("media", "music")
-        .append_pair("entity", "song")
+        .append_pair("entity", entity)
         .append_pair("country", country);
     let data = parse(send(Request::get(u.as_str()).body(String::new()))?)?;
+    catalog_page(&data, entity, start, lookup)
+}
+fn catalog_page(data: &Value, entity: &str, start: usize, lookup: bool) -> Result<Value> {
     let raw = data["results"]
         .as_array()
         .ok_or("Unexpected catalog response.")?;
-    let items: Vec<_> = raw
-        .iter()
-        .filter(|x| x["kind"] == "song" && !text(&x["trackName"]).is_empty())
-        .map(|x| {
-            json!({
-                "title":x["trackName"],"artist":x["artistName"],"album":x["collectionName"],
-                "ms":x["trackTimeMillis"],"key":x["trackId"],"albumKey":x["collectionId"],"artistKey":x["artistId"]
-            })
-        })
-        .collect();
+    let mut items = vec![];
+    for x in raw {
+        let (name, id) = match entity {
+            "album" => ("collectionName", "collectionId"),
+            "musicArtist" => ("artistName", "artistId"),
+            _ if x["kind"] == "song" => ("trackName", "trackId"),
+            _ => continue,
+        };
+        let Some(key) = x[id].as_u64().filter(|n| *n != 0) else {
+            continue;
+        };
+        if text(&x[name]).is_empty() {
+            continue;
+        }
+        items.push(json!({
+            "kind":entity,"title":x[name],"artist":x["artistName"],"album":x["collectionName"],
+            "ms":x["trackTimeMillis"],"key":key,"albumKey":x["collectionId"],"artistKey":x["artistId"],
+            "released":x["releaseDate"],"genre":x["primaryGenreName"],"trackCount":x["trackCount"]
+        }));
+    }
     Ok(
         json!({"items":items,"next":(!lookup&&raw.len()==15&&start<990).then(||(start+15).to_string())}),
     )
@@ -228,7 +247,8 @@ pub fn request(a: &Value) -> Result<Value> {
         }
         "listenKey" => listens::connect(text(&a["key"])),
         "scrobble" => listens::submit(a),
-        "catalog" | "charts" | "albumSongs" | "artistSongs" => catalog(a),
+        "catalog" | "charts" | "albums" | "artists" | "trackDetail" | "albumSongs"
+        | "artistSongs" => catalog(a),
         "translate" => {
             let endpoint =
                 Url::parse(text(&a["url"])).map_err(|_| "Use an HTTPS LibreTranslate endpoint.")?;
@@ -323,6 +343,24 @@ mod tests {
         for provider in ["spotify", "youtube"] {
             assert!(request(&json!({"method":"open","provider":provider,"q":"song"})).is_err());
         }
+    }
+    #[test]
+    fn film_albums_keep_distinct_versions_and_unicode() {
+        let data = json!({"results":[{"collectionName":"പ്രേമം","collectionId":19,"trackCount":4,"previewUrl":"private"},{"collectionName":"പ്രേമം","collectionId":20},{"collectionName":"Missing key"}]});
+        let page = catalog_page(&data, "album", 0, false).unwrap();
+        assert_eq!(page["items"].as_array().unwrap().len(), 2);
+        assert_eq!(page["items"][0]["title"], "പ്രേമം");
+        assert_eq!(page["items"][1]["albumKey"], 20);
+        assert!(!page.to_string().contains("private"));
+    }
+    #[test]
+    fn artist_results_and_track_lookup_do_not_mix_types() {
+        let data = json!({"results":[{"artistName":"A","artistId":2},{"trackId":3,"kind":"song","trackName":"Song"}]});
+        let artists = catalog_page(&data, "musicArtist", 0, false).unwrap();
+        let tracks = catalog_page(&data, "song", 0, true).unwrap();
+        assert_eq!(artists["items"][0]["key"], 2);
+        assert_eq!(tracks["items"][0]["key"], 3);
+        assert!(tracks["next"].is_null());
     }
     #[test]
     fn music_metadata_has_no_audio() {

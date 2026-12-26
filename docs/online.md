@@ -1,12 +1,21 @@
 # Online music in Nova
 
-**Online → Play now** filters your playable songs as you type. Typing stays on the device. Submitting with Enter or Search online sends the query to iTunes and your connected Jellyfin server. All combines local files, samples, public-domain recordings and connected songs. Online selects remote files. Device selects local copies. Play starts an in-app queue of up to 200 results. The arrow beside each track queues it next.
+**Online → Play now** filters your playable songs as you type. Typing in Play now stays on the device. Submitting a song search sends the query to iTunes and your connected Jellyfin server. All combines local files, samples, public-domain recordings and connected songs. Online selects remote files. Device selects local copies. Play starts an in-app queue of up to 200 results. The arrow beside each track queues it next.
 
 **Connect library** indexes your HTTPS share for the current session. The scanner follows folders returned by WebDAV up to 80 folders and 3,000 tracks, with 500 items per folder or playlist. Use an M3U or XSPF playlist to provide artist and title metadata. For simple files use filenames such as `Artist - Title.flac`. Refresh adds newly discovered tracks. Restart Nova to drop all session links. Use **Files** for one-folder browsing.
 
 **Online → Search online** sends a query to the [iTunes search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) for public metadata. Catalog and provider results offer Play when Nova finds an authorized file using title, artist, version and duration when available. Find a copy searches your own collection. No music service app or website opens during playback. A provider account alone does not give Nova the audio.
 
 Service connections are optional. Nova keeps keys and tokens in memory for the app process. Disconnect from **Settings → Music connections**. Android can keep its playback service running after you leave the screen. Provider web sessions use your browser or the provider's app.
+
+## Guest discovery
+
+Enter a film title and select **Albums & film soundtracks**. Tap a result to see album tracks and choose **Back to results** to compare variations. Search Songs, Albums & films or Artists independently. Catalog queries preserve the original script. Coverage depends on the selected region, language and provider.
+
+- The main search box filters local music as you type. Enable **Settings → Home and library → Send typing to iTunes for suggestions** to send partial queries of at least two characters after 250 ms without typing. Suggestions use at most 10 new requests per minute. Enter submits a fresh search immediately.
+- Nova keeps up to 32 guest result pages in memory. Suggestions reuse matching entries for five minutes. Direct searches recheck the provider while showing any previous results. Explicit retry preserves the query. Guest search and chart snapshots contain no playback links or private library rows. Saved search history has its own local setting.
+- **Recent chart releases** is on by default. Opening Home sends the selected country to the Apple Music chart feed. Nova sorts the regional top 50 by release date, stores up to 12 dated entries per market and locale locally and refreshes on Home entry or resume after 30 minutes. The refresh button checks sooner. An unsuccessful refresh leaves the previous snapshot and time visible. Disable the shelf in **Settings → Home and library**. Top songs keeps the original ranking.
+- Search is independent of the chart. A new soundtrack can appear as soon as it is indexed, even if it never charts. A result opens its details. Use **Play** for an available match or **Add a copy** for a file you own. Public discovery requires no Google identity, cookies or embedded credentials.
 
 ## Your music servers
 

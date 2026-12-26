@@ -84,3 +84,19 @@
   .playable .songHit{gap:10px}
   .playable .cover{height:42px;width:42px}
 }
+
+.newMusic .band{margin-bottom:3px}
+.newMusic .sub{white-space:normal;margin:0 0 12px}
+.newMusic .band h2{font-size:clamp(17px,2vw,22px)}
+.releaseRail{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(238px,31%);gap:12px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px}
+.releaseTile{display:flex;gap:14px;align-items:center;padding:16px;min-width:0;border-radius:16px;background:linear-gradient(120deg,#9865fa29,transparent),var(--card);border:1px solid var(--line);scroll-snap-align:start}
+.releaseTile:nth-child(3n+2){background:linear-gradient(120deg,#93ef7519,transparent),var(--card)}
+.releaseTile i{display:grid;place-items:center;flex:none;width:47px;height:47px;border-radius:50%;background:var(--soft);color:var(--violet)}
+.releaseTile:hover{border-color:var(--violet)}
+.releaseTile .caption small:first-child{font-size:11px;color:var(--violet);font-weight:700}
+.hints .pill span{overflow:hidden;text-overflow:ellipsis;max-width:225px}
+.collectionRow{width:100%;text-align:left;flex-wrap:nowrap}
+.collectionRow .caption{min-width:0}
+.collectionRow .caption strong,.collectionRow .caption small{white-space:normal;overflow-wrap:anywhere}
+.collectionRow>svg{flex:none;color:var(--violet)}
+.releaseTile .caption strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}

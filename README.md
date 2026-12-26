@@ -1,4 +1,4 @@
-# Nova 0.4.1
+# Nova 0.4.2
 
 [Download Nova](https://github.com/subish345/nova-rust/releases/latest) · [Builds and tests](https://github.com/subish345/nova-rust/actions)
 
@@ -26,6 +26,8 @@ Nova is a music player for Android and desktop. Open **After Hours** to try the 
 No signup, API key or server is needed to play local music. The base application ID is `io.nova.music`. The sample artist names are fictional labels for original instrumental tracks generated for Nova with Sound.
 
 ## Search and play inside Nova
+
+To find a movie score, type the movie title and tap **Albums & film soundtracks**. Compare release years, genres and credits, then select an album for its track list. **Online → Search online** also has dedicated Songs, Albums & films and Artists filters. Public discovery works without a login. **Home → Recent chart releases** shows up to 12 of the newest releases in your regional Apple Music top 50. This is a chart sample. Search the catalog directly for other releases.
 
 Choose **Online → Play now**. Type a title, artist, album or genre. Select a result to play it without leaving Nova. The six included samples work immediately. Import your music or choose **Connect library** to search your own WebDAV folders, M3U and XSPF playlists over HTTPS.
 

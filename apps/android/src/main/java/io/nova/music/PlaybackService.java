@@ -24,7 +24,7 @@ import java.util.List;
 /** Service owns the decoder, audio focus and timers even while the Activity is stopped. */
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class PlaybackService extends MediaLibraryService {
-    static final String AGENT = "NovaMusic/0.4.1 (https://github.com/subish345/nova-rust)";
+    static final String AGENT = "NovaMusic/0.4.2 (https://github.com/subish345/nova-rust)";
     private static PlaybackService active;
     static Player current() { return active != null ? active.player : null; }
     private ExoPlayer player;

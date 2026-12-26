@@ -1,3 +1,4 @@
+import {discovery,catalogTypes,guestMethods,appendPage} from './discovery.js'
 import {spotifyPlaylist,musicVideos} from './niko.js'
 import {downloadable,compareVersions} from './library-tools.js'
 import {songIndex,collectLibrary,downloadQueue} from './playable.js'
@@ -72,7 +73,7 @@ function description(){
 function controls(){
   if(n.source==='personal')return `<div class="actions">${pill('Setup','Connect my files','FolderPlus','personal','primary')}${b('link','Stream a link','Link2','pill outline')}</div>`
   if(!ready())return ''
-  return `<div class="netform"><label>${icon('Search',20)}<input id="netQuery" type="search" aria-label="Online song or artist" placeholder="Song or artist" maxlength="200" value="${esc(n.draft)}" autocomplete="off" enterkeyhint="search"></label>
+  return `<div class="netform"><label>${icon('Search',20)}<input id="netQuery" type="search" aria-label="Online song or artist" placeholder="Song, film or artist" maxlength="200" value="${esc(n.draft)}" autocomplete="off" enterkeyhint="search"></label>
     ${pill('Search',n.source==='songs'?'Search online':'Search','Search','','primary')}</div>`
 }
 function connections(m){
@@ -80,7 +81,7 @@ function connections(m){
   if(n.source==='personal')return ''
   const account=n.account,sp=n.source==='spotify'
   if(n.source==='jellyfin')return '<div class="actions">'+(account.jellyfin?pill('ServerMusic','All songs','Library')+pill('ServerOff','Disconnect','X','jellyfin'):pill('Server','Connect Jellyfin','Library','jellyfin','primary'))+'</div>'
-  if(n.source==='catalog')return '<div class="actions">'+pill('Charts','Top songs','ChartNoAxesColumn')+pill('Sources','Connect library','FolderPlus')+b('import','Import files','Plus','pill outline')+'</div>'
+  if(n.source==='catalog')return '<div class="chips">'+Object.entries(catalogTypes).map(([key,label])=>pill('Kind',label,'',key,(n.kind||'catalog')===key?'active':'soft')).join('')+'</div><div class="actions">'+pill('Charts','Top songs','ChartNoAxesColumn')+pill('Sources','Connect library','FolderPlus')+b('import','Import files','Plus','pill outline')+'</div>'
   if(sp&&account.pending)return `<div class="actions"><p>Finish signing in through your browser.</p>${pill('Disconnect','Cancel','X','spotify')}</div>`
   const file=sp?pill('ExportFile','Import Spotify JSON','FileMusic'):''
   if(!ready())return `<div class="actions">${connect(n.source)}${file}${sp&&account.problem?'<p>'+esc(account.problem)+'</p>':''}</div>`
@@ -91,10 +92,13 @@ function resultRow(r,i,match){
   const personal=Boolean(r.src)||n.source==='personal'
   const folder=r.playlist||r.folder
   const title=esc(r.title)
-  const meta=[r.artist,r.album,r.ms?clock(r.ms/1000):r.format].filter(Boolean).map(esc).join(' · ')
-  const visual=icon(folder?'Folder':personal?'AudioLines':icons[n.source]==='Search'?'Music2':icons[n.source],20)
+  const collection=r.kind==='album',artist=r.kind==='musicArtist'
+  const count=collection&&r.trackCount?r.trackCount+(r.trackCount===1?' track':' tracks'):''
+  const meta=[r.released?.slice(0,4),artist?'Artist':collection?r.genre:r.artist,count,collection?r.artist:artist?r.genre:r.album,r.ms?clock(r.ms/1000):r.format].filter(Boolean).map(esc).join(' · ')
+  const visual=icon(artist?'UserRound':collection?'Disc3':folder?'Folder':personal?'AudioLines':icons[n.source]==='Search'?'Music2':icons[n.source],20)
   let actions=''
-  if(folder)actions=pill('Folder','Browse','ChevronRight',i)
+  if(collection||artist)return `<button class="netrow collectionRow" data-act="${collection?'netAlbum':'netArtist'}" data-val="${i}" aria-label="View songs · ${title}"><i>${visual}</i><span class="caption"><strong>${title}</strong><small>${meta}</small></span>${icon('ChevronRight',18)}</button>`
+  else if(folder)actions=pill('Folder','Browse','ChevronRight',i)
   else if(personal)actions=ib('netAdd','Add to session','Plus',i)+pill('Play','Play','Play',i,'primary')
   else{
     if(match)actions=pill('Copy','Play','Play',i,'primary')
@@ -109,24 +113,24 @@ function results(m){
   const {method,q,name}=n.spec
   const local=['personal','jellyfin'].includes(n.source),songs=n.rows.filter(t=>t.src)
   const find=matcher(m.tracks)
-  const matches=n.rows.map(r=>r.src||r.folder||r.playlist?null:find(r))
+  const matches=n.rows.map(r=>r.src||r.folder||r.playlist||r.kind==='album'||r.kind==='musicArtist'?null:find(r))
   const persistent=matches.filter(t=>t&&!t.remote)
   const list=['liked','playlist','exportTracks','youtubePlaylist'].includes(method)
   const hits=method==='catalog'?songIndex(m.tracks)(q):[]
   const playableRows=hits.length?'<section class="netresults"><div class="band"><h2>Play in Nova</h2>'+pill('Hits','Play all','Play','','primary')+'</div>'+hits.slice(0,8).map((t,i)=>`<div class="netrow playable"><button class="songHit" data-act="netHits" data-val="${i}">${cover(t)}<span class="caption"><strong>${esc(t.title)}</strong><small>${esc(t.artist)} · ${t.remote?'Online':'On device'}</small></span></button>${ib('netHits','Play','Play',i,'play')}</div>`).join('')+'</section>':''
   const title=name||'Results for “'+q+'”'
-  const back=method==='exportTracks'?pill('Lists','All imported lists','ArrowLeft'):local&&n.folders.length?pill('Up','Up','ArrowLeft'):method==='playlist'?pill('SpotifyBrowse','Playlists','ArrowLeft','playlists'):''
+  const back=n.spec.parent?pill('Parent','Back to results','ArrowLeft'):method==='exportTracks'?pill('Lists','All imported lists','ArrowLeft'):local&&n.folders.length?pill('Up','Up','ArrowLeft'):method==='playlist'?pill('SpotifyBrowse','Playlists','ArrowLeft','playlists'):''
   const playableIds=matches.filter(Boolean)
   const actions=local&&songs.length?pill('All','Play all','Play','','primary')+pill('Add','Add all','Plus','all')
     :(playableIds.length?pill('PlayMatches','Play '+playableIds.length+' matches','Play','','primary'):'')+(list&&persistent.length?pill('Import','Import '+persistent.length+' matches','ListPlus'):'')
-  const note=n.source==='catalog'?'<p class="netnotice">Play uses a matching library file. Add a copy if you own the recording.</p>':''
+  const note=n.source==='catalog'&&!['albums','artists'].includes(method)?'<p class="netnotice">Play uses a matching library file. Add a copy if you own the recording.</p>':''
   const summary=list?`<p>${persistent.length} local matches from ${n.rows.length} loaded songs. Import keeps these in playlist order.</p>`:''
   return playableRows+`<section class="netresults"><div class="band"><h2>${esc(title)}</h2><div class="actions">${back}${actions}</div></div>${note}${summary}
   ${local&&n.allFiles?.length?`<div class="netfilter"><label class="search">${icon('Search',16)}<input type="search" id="netFilter" aria-label="Search this folder" value="${esc(n.filter)}" placeholder="Search this folder"></label>${pill('Filter','Find','Search')}${n.filter?ib('netClear','Clear filter','X'):''}</div>`:''}
   ${n.truncated?'<p>Showing the first 500 files and folders.</p>':''}
   ${n.rows.slice(0,n.limit).map((row,i)=>resultRow(row,i,matches[i])).join('')}
   ${n.rows.length>n.limit?pill('Show','Show more','ChevronDown'):''}
-  <div role="status"  class="netstatus">${n.loading?'Loading…':n.error?esc(n.error):!n.rows.length?(local?(n.filter?'No matching titles. Clear the filter to see all files.':'No supported audio files in this location.'):'No accessible results. Try another search.'):' '}</div>
+  <div role="status"  class="netstatus">${n.loading?(n.cached?'Showing saved results · Updating…':'Loading…'):n.error?(n.cached?'Showing saved results · ':'')+esc(n.error):!n.rows.length?(local?(n.filter?'No matching titles. Clear the filter to see all files.':'No supported audio files in this location.'):'No accessible results. Try another search.'):' '}</div>
   <div class="actions">${n.error?pill('Retry','Try again','RefreshCw'):n.next&&!n.loading?pill('More','Load more','ChevronDown'):''}
 </div></section>`
 }
@@ -134,26 +138,68 @@ export function onlineView(m){
   return `<div class="online"><div class="heading"><h1>Online</h1>${ib('netSettings','Music connections','Settings2','','round')}</div>
     <div class="chips">${Object.entries(names).map(([id,label])=>b('netTab',label,icons[id],'pill '+(n.source===id?'active':'soft'),id,16)).join('')}</div>
     <div class="nethero"><div class="rings" aria-hidden="true">${icon('AudioLines',50)}</div>
-      <h2>${n.source==='personal'?'Your online library':n.source==='songs'?'Play in Nova':n.source==='catalog'?'Find a song':'Search '+names[n.source]}</h2>
+      <h2>${n.source==='personal'?'Your online library':n.source==='songs'?'Play in Nova':n.source==='catalog'?'Find music':'Search '+names[n.source]}</h2>
       ${controls()}<p>${description()}</p></div>
     ${connections(m)}${n.source==='songs'?'<div id="playableRows">'+libraryResults(m)+'</div>':results(m)}</div>`
 }
 function reset(){
   n.serial++
-  Object.assign(n,{spec:null,limit:100,rows:[],allFiles:null,filter:'',exports:null,next:null,error:'',loading:false,truncated:false})
+  Object.assign(n,{cursors:new Set(),cached:false,spec:null,limit:100,rows:[],allFiles:null,filter:'',exports:null,next:null,error:'',loading:false,truncated:false})
 }
 let pollTimer
 export function onlineInput(s,m){n.draft=s;librarySearch.limit=20;drawLibrary(m)}
 export function onlineController({m,render,modal,go,toast,apply,addTracks,transport,mergeTracks,disconnectTracks}){
-  const paint=()=>{if(m.page==='online')render()}
+  const paint=()=>{
+    if(m.page!=='online')return
+    const el=document.activeElement,focused=el?.id==='netQuery'?[el.selectionStart,el.selectionEnd]:null
+    render()
+    if(focused&&$('#netQuery')){
+      $('#netQuery').focus({preventScroll:true})
+      $('#netQuery').setSelectionRange(...focused)
+    }
+  }
+  let storage
+  try{storage=window.localStorage}catch{}
+  const guest=discovery(spec=>call(spec.method,spec),{storage,locale:navigator.language})
+  function releases(force=false){
+    if(!m.settings.chartShelf){guest.pause();m.releases=null;return}
+    return guest.refresh(m.settings.market,data=>{
+      m.releases=data
+      if(m.page==='home')render()
+    },force)
+  }
+  function marketChanged(){
+    guest.pause();m.releases=null
+    if(n.source==='catalog')reset()
+    clearTimeout(suggestionTimer);suggestionId++;m.suggestions=null
+  }
+  let suggestionTimer,suggestionId=0
+  function suggest(){
+    clearTimeout(suggestionTimer)
+    const id=++suggestionId,q=m.query.trim(),country=m.settings.market
+    m.suggestions=null
+    if(!m.settings.suggestOnline||q.length<2||q.length>200)return
+    const method=({album:'albums',artist:'artists'})[m.field]||'catalog'
+    suggestionTimer=setTimeout(async()=>{
+      try{
+        const page=await guest.request({method,q,country},false,true)
+        if(id!==suggestionId||m.page!=='search'||m.query.trim()!==q||!m.settings.suggestOnline)return
+        m.suggestions={method,q,rows:page.items.slice(0,4)};render()
+      }catch{/* Submitted searches report errors with retry. */}
+    },250)
+  }
   const tab=key=>{
     reset();n.source=key;n.folders=[]
     if(m.page!=='online')go('online')
     else{render();$('main').scrollTop=0}
   }
+  let accountRequest=0
   async function status(){
     const before=n.account
+    const id=++accountRequest
     const account=await call('status')
+    if(id!==accountRequest)return
+    if((n.source==='spotify'||n.source==='youtube')&&before[n.source]&&!account[n.source])reset()
     n.account=account
     clearTimeout(pollTimer)
     if(account.pending)pollTimer=setTimeout(()=>status().catch(toast),1200)
@@ -161,21 +207,29 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
     if(JSON.stringify(before)!==JSON.stringify(account))paint()
   }
   async function load(spec,more=false){
-    if(['catalog','artistSongs','albumSongs','charts'].includes(spec.method))spec={country:m.settings.market,...spec}
+    const guestPage=guestMethods.has(spec.method)
+    if(guestPage)spec={...spec,country:m.settings.market}
+    if(more&&(!n.next||n.cursors.has(n.next)))return
     if(!more)reset()
     if(n.loading)return
     n.spec=spec
     const serial=++n.serial
+    const cursor=more?n.next:'',request={...spec,cursor}
+    delete request.parent
+    const cached=guestPage&&!more&&guest.snapshot(request)
+    n.cached=Boolean(cached)
+    if(cached)appendPage(n,cached.page,spec.method,'')
     n.loading=true;n.error='';paint()
     try{
-      const page=await call(spec.method,{...spec,cursor:more?n.next:''})
+      const page=await (guestPage?guest.request(request,true):call(spec.method,request))
       if(serial!==n.serial)return
-      n.rows.push(...(spec.method==='youtube'&&m.settings.musicOnly?musicVideos(page.items):page.items))
+      if(cached)n.rows=[]
+      n.cached=false
+      appendPage(n,spec.method==='youtube'&&m.settings.musicOnly?{...page,items:musicVideos(page.items)}:page,spec.method,cursor)
       if(spec.method==='personal')n.allFiles=n.rows
       if(spec.method==='serverPage'&&page.items.length)await mergeTracks(page.items)
       if(serial!==n.serial)return
       n.limit=n.rows.length
-      n.next=page.next
       n.truncated=page.truncated
     }catch(e){
       if(serial===n.serial)n.error=String(e?.message||e)
@@ -263,14 +317,15 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
     tab('jellyfin')
     return load({method:'serverPage',source:'jellyfin',q,name:q||'All songs'})
   }
-  async function everywhere(){
+  async function everywhere(kind='catalog'){
+    n.kind=kind
     const q=n.draft.trim()
     tab('catalog')
     if(!q)return $('#netQuery')?.focus()
     // Both queries are explicit. Failure of a catalog never blocks personal playback.
-    const pending=load({method:'catalog',q})
+    const pending=load({method:kind,q})
     const serial=n.serial
-    if(n.account.jellyfin){
+    if(kind==='catalog'&&n.account.jellyfin){
       try{
         const page=await call('serverPage',{source:'jellyfin',q})
         if(n.serial===serial&&page.items.length)await mergeTracks(page.items)
@@ -347,9 +402,9 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
       }
       case 'netUpdate':{
         const result=await call('release')
-        const newer=compareVersions(result.tag,'0.4.1')>0
+        const newer=compareVersions(result.tag,'0.4.2')>0
         const address='https://github.com/subish345/nova-rust/releases/tag/'+result.tag
-        return modal(newer?'Update available':'Release information','<p>Installed 0.4.1 · GitHub '+esc(result.tag)+'</p><p>'+result.assets.map(esc).join('<br>')+'</p>'+input('releaseUrl','Download page',address,'','text','readonly')+pill('CopyRelease','Copy link','Copy'))
+        return modal(newer?'Update available':'Release information','<p>Installed 0.4.2 · GitHub '+esc(result.tag)+'</p><p>'+result.assets.map(esc).join('<br>')+'</p>'+input('releaseUrl','Download page',address,'','text','readonly')+pill('CopyRelease','Copy link','Copy'))
       }
       case 'netCopyRelease':await navigator.clipboard.writeText($('#releaseUrl').value);return toast('Release link copied')
       case 'netFindCopy':{
@@ -377,12 +432,35 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
         if(ids.length)return transport('play',{ids,index:0})
         return
       }
+      case 'netParent':{
+        const parent=n.spec.parent
+        if(parent?.q)n.draft=parent.q
+        return load(parent)
+      }
+      case 'netChartRefresh':return releases(true)
+      case 'netRelease':{
+        const row=m.releases?.items.find(t=>t.key===v)
+        if(!row)return
+        n.draft=row.title;n.kind='catalog';tab('catalog')
+        return load({method:'trackDetail',key:v,name:row.title})
+      }
+      case 'netSuggestion':{
+        const entry=m.suggestions?.rows[+v]
+        if(!entry)return
+        const album=entry.kind==='album',artist=entry.kind==='musicArtist'
+        n.draft=m.suggestions.q;n.kind=m.suggestions.method;tab('catalog')
+        return load({method:album?'albumSongs':artist?'artistSongs':'trackDetail',key:String(entry.key),name:entry.title,parent:{method:n.kind,q:n.draft}})
+      }
+      case 'netKind':return everywhere(v)
+      case 'netMovies':n.draft=m.query.trim().slice(0,200);return everywhere('albums')
       case 'netAlbum':case 'netArtist':{
         const row=n.rows[v],album=act==='netAlbum'
-        return load({method:album?'albumSongs':'artistSongs',key:String(album?row.albumKey:row.artistKey),name:album?row.album:row.artist})
+        if(!row)return
+        $('main').scrollTop=0
+        return load({method:album?'albumSongs':'artistSongs',key:String(album?row.albumKey:row.artistKey),name:album?[row.album,row.released?.slice(0,4)].filter(Boolean).join(' · '):row.artist,parent:n.spec.parent||n.spec})
       }
-      case 'netCharts':n.draft='';tab('catalog');return load({method:'charts',name:'Top songs · '+m.settings.market.toUpperCase()})
-      case 'netFromSearch':n.draft=m.query.trim().slice(0,200);return everywhere()
+      case 'netCharts':n.kind='catalog';n.draft='';tab('catalog');return load({method:'charts',name:'Top songs · '+m.settings.market.toUpperCase()})
+      case 'netFromSearch':n.draft=m.query.trim().slice(0,200);return everywhere(m.field==='album'?'albums':m.field==='artist'?'artists':'catalog')
       case 'netBrowse':
         n.draft=''
         librarySearch.scope='cloud';librarySearch.limit=20;tab('songs')
@@ -442,7 +520,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
         await call(v==='spotify'?'logout':'youtubeKey',{key:''})
         return status()
       case 'netSearch':{
-        if(n.source==='songs'||n.source==='catalog')return everywhere()
+        if(n.source==='songs'||n.source==='catalog')return everywhere(n.source==='songs'?'catalog':n.kind)
         if(n.source==='jellyfin')return serverMusic(n.draft.trim())
         const q=n.draft.trim()
         if(!q){$('#netQuery')?.focus();return toast('Enter a song or artist')}
@@ -477,7 +555,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
         return load({method:'personal',url:row.url,name:row.title})
       }
       case 'netUp':return load(n.folders.pop())
-      case 'netRetry':return load(n.spec,Boolean(n.next))
+      case 'netRetry':return load(n.spec,Boolean(!n.cached&&n.next))
       case 'netMore':return load(n.spec,true)
       case 'netFilter':case 'netClear':{
         n.filter=act==='netClear'?'':$('#netFilter').value.trim()
@@ -501,5 +579,5 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
       }
     }
   }
-  return {action,status,tick}
+  return {action,status,tick,releases,marketChanged,suggest}
 }
