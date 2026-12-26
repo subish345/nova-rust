@@ -44,7 +44,7 @@ pub(super) fn logout() {
         ..Account::default()
     };
 }
-fn random() -> Result<String> {
+pub(super) fn random() -> Result<String> {
     let mut bytes = [0; 32];
     SystemRandom::new()
         .fill(&mut bytes)
@@ -97,13 +97,17 @@ fn callback(line: &str, state: &str) -> Option<Result<String>> {
         field("code")
             .filter(|v| !v.is_empty())
             .map(String::from)
-            .ok_or("Spotify sign-in was cancelled."),
+            .ok_or("Sign-in was cancelled."),
     )
 }
-fn listen(listener: TcpListener, state: &str, generation: u64) -> Result<String> {
+pub(super) fn listen_for(
+    listener: TcpListener,
+    state: &str,
+    active: impl Fn() -> bool,
+) -> Result<String> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(180) {
-        if ACCOUNT.lock().unwrap().generation != generation {
+        if !active() {
             return Err("Cancelled.");
         }
         let (mut conn, _) = match listener.accept() {
@@ -112,7 +116,7 @@ fn listen(listener: TcpListener, state: &str, generation: u64) -> Result<String>
                 thread::sleep(Duration::from_millis(90));
                 continue;
             }
-            Err(_) => return Err("Could not receive the Spotify callback."),
+            Err(_) => return Err("Could not receive the browser callback."),
         };
         if conn.set_read_timeout(Some(Duration::from_secs(2))).is_err() {
             continue;
@@ -129,7 +133,7 @@ fn listen(listener: TcpListener, state: &str, generation: u64) -> Result<String>
             buf.clear()
         }
         let message = if res.is_some() {
-            "Return to Nova to check your Spotify connection."
+            "Return to Nova to check your connection."
         } else {
             "This is not an active Nova sign-in."
         };
@@ -138,7 +142,7 @@ fn listen(listener: TcpListener, state: &str, generation: u64) -> Result<String>
             return result;
         }
     }
-    Err("Sign-in timed out. Connect Spotify again.")
+    Err("Sign-in timed out. Please reconnect.")
 }
 pub(super) fn login(client: &str) -> Result<Value> {
     if client.len() != 32 || !client.bytes().all(|b| b.is_ascii_alphanumeric()) {
@@ -179,7 +183,10 @@ pub(super) fn login(client: &str) -> Result<Value> {
         a.generation
     };
     thread::spawn(move || {
-        let result = listen(listener, &state, generation).and_then(|code| {
+        let result = listen_for(listener, &state, || {
+            ACCOUNT.lock().unwrap().generation == generation
+        })
+        .and_then(|code| {
             token(
                 &client,
                 &[

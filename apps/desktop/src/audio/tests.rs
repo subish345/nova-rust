@@ -45,6 +45,8 @@ fn real_decoders_seek_and_run_at_two_speeds() {
         assert!((p.position - 10.5).abs() < 0.0001);
         assert_eq!(p.status()["rate"], 48_000);
         assert_eq!(p.status()["channels"], 2);
+        assert!(p.status()["decoder"].is_string());
+        assert!(p.status()["bitrate"].as_u64().unwrap() > 1000);
         assert!(p.status()["duration"].as_f64().unwrap() >= 59.);
         p.command(json!({"op":"seek","position":5.5})).unwrap();
         p.command(json!({"op":"speed","value":0.5})).unwrap();
@@ -202,4 +204,17 @@ fn timer_fades_without_changing_user_volume() {
     p.check_deadline(start + Duration::from_secs(20));
     assert!(!p.playing);
     assert_eq!(p.timer_gain, 1.);
+}
+
+#[test]
+fn automix_prefetch_and_handoff_on_real_decoders() {
+    let mut p = player();
+    p.command(json!({"op":"automix","value":true})).unwrap();
+    p.command(json!({"op":"crossfade","value":6})).unwrap();
+    p.command(json!({"op":"seek","position":62.})).unwrap();
+    let pcm = frames(&mut p, 48000 * 13);
+    assert!(pcm.iter().flatten().all(|v| v.is_finite()));
+    assert_eq!(p.index, 1);
+    assert!((5.6..7.5).contains(&p.position));
+    assert!(p.current.as_ref().unwrap().plan.is_some());
 }

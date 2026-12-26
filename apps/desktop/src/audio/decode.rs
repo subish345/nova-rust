@@ -109,6 +109,9 @@ async fn remote(src: &str, cancel: CancellationToken) -> Result<Remote, &'static
 
 #[derive(Debug)]
 pub(super) struct Block {
+    pub decoder: Option<&'static str>,
+    pub bitrate: Option<u64>,
+    pub depth: Option<u32>,
     pub frames: Vec<Frame>,
     pub channels: usize,
     pub rate: u32,
@@ -189,6 +192,7 @@ fn decode(
     {
         hint.with_extension(ext);
     }
+    let size = source.byte_len();
     let stream = MediaSourceStream::new(source, Default::default());
     let opts = FormatOptions {
         enable_gapless: true,
@@ -224,6 +228,12 @@ fn decode(
         .ok_or("No supported audio track found")?;
     let id = track.id;
     let p = &track.codec_params;
+    let depth = p.bits_per_sample;
+    let decoder = if p.codec == CODEC_TYPE_OPUS {
+        Some("opus")
+    } else {
+        get_codecs().get_codec(p.codec).map(|d| d.short_name)
+    };
     let time_base = p.time_base;
     let duration = p
         .n_frames
@@ -282,6 +292,11 @@ fn decode(
         }
         started = true;
         let block = Block {
+            decoder,
+            depth,
+            bitrate: size
+                .zip(duration)
+                .map(|(bytes, sec)| (bytes as f64 * 8. / sec) as u64),
             frames: samples,
             channels,
             rate,

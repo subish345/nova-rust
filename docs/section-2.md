@@ -1,4 +1,6 @@
-# Nova 0.4.2 coverage
+# Nova 0.4.2 baseline coverage
+
+This table describes the original preview. See [Discovery changes and remaining differences](../DISCOVERY.md) for the current Linux and Android build.
 
 This is a preview. The following table distinguishes the working paths from gaps in the section 2 specification. An entry in the implemented column does not mean every requirement in the category has passed device testing.
 

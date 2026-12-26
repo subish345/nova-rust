@@ -28,7 +28,12 @@ url = "2"
 stream-download = {version = "0.25", default-features = false, features = ["reqwest-rustls","temp-storage"]}
 tokio = {version = "1", features = ["rt-multi-thread"]}
 image = { version = "0.25", default-features = false, features = ["jpeg","png","webp"] }
+discord-rich-presence = "1.2.0"
 
 [[bin]]
 name = "nova"
 path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = "3.1"

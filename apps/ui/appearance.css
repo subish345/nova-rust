@@ -70,3 +70,6 @@ body.fullBleed[data-player-style=artwork] .albumFocus>.cover{border-radius:0;max
 @media(max-width:700px) and (orientation:portrait){
   body.fullBleed[data-player-style=artwork] .albumFocus>.cover{width:100vw;margin-left:calc(50% - 50vw);max-width:none}
 }
+.accent .art i{background:conic-gradient(#fdb0a1,#ffe483,#67dfb0,#7fcfff,#bc90fa,#fdb0a1)}
+body[data-accent=art]{--violet:hsl(var(--cover-hue,264) 80% 78%);--soft:hsl(var(--cover-hue,264) 31% 19%)}
+body.light[data-accent=art]{--violet:hsl(var(--cover-hue,264) 67% 31%);--soft:hsl(var(--cover-hue,264) 56% 91%)}

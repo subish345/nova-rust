@@ -1,10 +1,14 @@
 //! Native metadata clients. Service results are deliberately not player sources.
 mod connected;
 pub use connected::resolve_media;
+mod google;
 mod lastfm;
 mod listens;
+mod lyrics;
 mod personal;
 mod spotify;
+#[cfg(target_os = "android")]
+pub use google::accept as accept_google;
 
 use serde_json::{json, Value};
 use std::{
@@ -176,7 +180,8 @@ fn videos(data: &Value) -> Result<Value> {
             let snippet = &x["snippet"];
             let id = x["id"]["videoId"]
                 .as_str()
-                .or_else(|| snippet["resourceId"]["videoId"].as_str())?;
+                .or_else(|| snippet["resourceId"]["videoId"].as_str())
+                .or_else(|| x["id"].as_str())?;
             let title = decode(text(&snippet["title"]));
             if matches!(title.as_str(), "" | "Private video" | "Deleted video") {
                 return None;
@@ -190,12 +195,24 @@ fn videos(data: &Value) -> Result<Value> {
     Ok(json!({"items":items,"next":data["nextPageToken"]}))
 }
 fn youtube(a: &Value) -> Result<Value> {
-    let key = YOUTUBE
-        .lock()
+    let access = google::token();
+    let key = YOUTUBE.lock().unwrap().clone();
+    let method = text(&a["method"]);
+    let mut u = if matches!(method, "youtubeMine" | "youtubeLikes") {
+        if access.is_none() {
+            return Err("Sign in with Google to view your library.");
+        }
+        let (resource, filter, value) = if method == "youtubeMine" {
+            ("playlists", "mine", "true")
+        } else {
+            ("videos", "myRating", "like")
+        };
+        Url::parse_with_params(
+            &format!("https://youtube.googleapis.com/youtube/v3/{resource}"),
+            [("part", "snippet"), (filter, value), ("maxResults", "50")],
+        )
         .unwrap()
-        .clone()
-        .ok_or("Add a YouTube Data API key first.")?;
-    let mut u = if a["method"] == "youtubePlaylist" {
+    } else if method == "youtubePlaylist" {
         let id = text(&a["playlist"]);
         if !(8..=100).contains(&id.len())
             || !id
@@ -225,17 +242,33 @@ fn youtube(a: &Value) -> Result<Value> {
     if !cursor.is_empty() {
         u.query_pairs_mut().append_pair("pageToken", cursor);
     }
-    videos(&parse(send(
-        Request::get(u.as_str())
-            .header("X-Goog-Api-Key", key)
-            .body(String::new()),
-    )?)?)
+    let req = Request::get(u.as_str());
+    let req = if let Some(token) = access {
+        req.header("Authorization", format!("Bearer {token}"))
+    } else {
+        req.header(
+            "X-Goog-Api-Key",
+            key.ok_or("Sign in with Google or add a YouTube Data API key.")?,
+        )
+    };
+    let data = parse(send(req.body(String::new()))?)?;
+    if method == "youtubeMine" {
+        let items = data["items"]
+            .as_array()
+            .ok_or("Unexpected YouTube response")?
+            .iter()
+            .map(|r| json!({"key":r["id"],"title":r["snippet"]["title"],"playlist":true}))
+            .collect::<Vec<_>>();
+        return Ok(json!({"items":items,"next":data["nextPageToken"]}));
+    }
+    videos(&data)
 }
 
 pub fn request(a: &Value) -> Result<Value> {
     match text(&a["method"]) {
         "status" => {
             let mut s = spotify::status(YOUTUBE.lock().unwrap().is_some());
+            google::status(&mut s);
             s["listenbrainz"] = json!(listens::connected());
             connected::status(&mut s);
             s["lastfm"] = json!(lastfm::state());
@@ -316,7 +349,14 @@ pub fn request(a: &Value) -> Result<Value> {
             *YOUTUBE.lock().unwrap() = (!key.is_empty()).then(|| key.to_owned());
             Ok(json!({}))
         }
-        "youtube" | "youtubePlaylist" => youtube(a),
+        "youtube" | "youtubePlaylist" | "youtubeMine" | "youtubeLikes" => youtube(a),
+        "lookupLyrics" => lyrics::lookup(a),
+        #[cfg(not(target_os = "android"))]
+        "googleLogin" => google::login(a),
+        "googleLogout" => {
+            google::disconnect();
+            Ok(json!({}))
+        }
         "login" => spotify::login(text(&a["client"])),
         "logout" => {
             spotify::logout();
@@ -408,5 +448,27 @@ mod request_limits {
     #[test]
     fn album_lookup_requires_a_numeric_id() {
         assert!(catalog(&json!({"method":"albumSongs","key":"../album"})).is_err());
+    }
+}
+
+#[cfg(test)]
+mod video_library_tests {
+    use super::*;
+    #[test]
+    fn direct_likes_and_playlist_entries_share_the_same_player_identity() {
+        let page=videos(&json!({"items":[
+            {"id":"abcdefghijk","snippet":{"title":"Title","channelTitle":"Artist"}},
+            {"id":"playlistEntry","snippet":{"resourceId":{"videoId":"12345678901"},"title":"Another","videoOwnerChannelTitle":"Band"}},
+            {"id":"private","snippet":{"title":"Private video"}}
+        ]})).unwrap();
+        assert_eq!(page["items"].as_array().unwrap().len(), 2);
+        assert_eq!(page["items"][0]["key"], "abcdefghijk");
+        assert_eq!(page["items"][1]["key"], "12345678901");
+        assert!(page["items"][0].get("src").is_none());
+    }
+    #[test]
+    fn private_library_is_not_requested_without_a_grant() {
+        assert!(request(&json!({"method":"youtubeMine"})).is_err());
+        assert!(request(&json!({"method":"youtubeLikes"})).is_err());
     }
 }

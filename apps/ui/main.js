@@ -1,3 +1,5 @@
+import {colorFromCover} from './appearance.js'
+import {station,shelves,importTaste} from './stations.js'
 import {nikoPrefs,moodTracks} from './niko.js'
 import {looks,options,applyLook} from './appearance.js'
 import './appearance.css'
@@ -8,7 +10,7 @@ import {demo,defaults,initialQueue,forEngine,cleanLink,publicTrack,match,timeLin
 import {cover,renderShell,renderPlayer,content,$,btn as b,ib,input} from './views.js'
 import {onlineController,onlineInput,onlineView} from './online.js'
 import {portableState,recordTime,replay} from './listening.js'
-import {translate,languages} from './translation.js'
+import {translate,languages,cachedLyrics,keepLyrics} from './translation.js'
 import {distinctTracks} from './library-tools.js'
 import {recordings,offlineCopy,playableQueue} from './recordings.js'
 import {Party} from './party.js'
@@ -54,6 +56,7 @@ let systemBars=''
 systemTheme.addEventListener('change',()=>{if(m.settings.theme==='system')theme()})
 function theme(){
   const light=applyLook(m.settings,systemTheme.matches)
+  colorFromCover(m.current,m.settings.accent==='art')
   const hidden=m.settings.hideStatus&&['player','lyrics'].includes(m.page)
   const signature=[light,hidden,m.settings.stopRemoved].join()
   if(android&&systemBars!==signature){
@@ -95,9 +98,27 @@ function progress(){
       if(el){const root=$('.lyrics');root.scrollTo({top:el.offsetTop-root.clientHeight*.4,behavior:m.settings.motion?'smooth':'auto'})}
       scrollLine=n
     }
-    document.querySelectorAll('.line.active [data-ms]').forEach(el=>el.classList.toggle('sung',Number(el.dataset.ms)<=m.pos*1000-m.settings.offset))
+    paintWords(m.pos)
+    m.lastLyricTick=performance.now()
   }
 }
+function paintWords(position){
+  const words=document.querySelectorAll('.line.active [data-ms]')
+  const ms=position*1000-m.settings.offset
+  words.forEach((el,i)=>{
+    const start=Number(el.dataset.ms)
+    const end=Number(words[i+1]?.dataset.ms)||Math.min(m.lines[scrollLine+1]?.ms||Infinity,start+700)
+    const fill=Math.max(0,Math.min(1,(ms-start)/Math.max(1,end-start)))
+    el.style.setProperty('--word',Math.round(fill*100)+'%')
+    el.classList.toggle('sung',start<=ms)
+  })
+}
+function lyricFrame(){
+  if(m.page==='lyrics'&&m.playing&&m.settings.motion&&m.settings.lyricsSync&&m.lastLyricTick){
+    paintWords(m.pos+Math.min(0.4,(performance.now()-m.lastLyricTick)/1000)*(m.room?1:m.settings.speed))
+  }
+}
+setInterval(lyricFrame,40)
 let translationId=0
 const translations=new Map()
 function stopTranslation(){translationId++;m.translated=null;m.translating=false}
@@ -117,8 +138,36 @@ async function translateLyrics(){
     translations.delete(key);translations.set(key,output)
     if(translations.size>12)translations.delete(translations.keys().next().value)
     if(output.every((x,i)=>!x.main||x.main===lines[i].text))return toast('No translation changes')
+    if(m.settings.cacheLyrics&&!keepLyrics(track,target,output))toast('Translation available for this session only')
     m.translated=output
   }finally{if(ticket===translationId){m.translating=false;render()}}
+}
+const lyricRequests=new WeakMap()
+function requestLyrics(t,manual=false){
+  if(t.demo||t.lyrics||!t.artist||!t.title){if(manual)toast('A title and artist are required.');return}
+  if(!manual&&!m.settings.autoLyrics)return
+  const previous=lyricRequests.get(t)
+  if(previous?.loading||(!manual&&previous?.time>Date.now()-600000))return
+  const job={loading:true,time:Date.now()}
+  lyricRequests.set(t,job)
+  m.searchingLyrics=t
+  run(async()=>{
+    try{
+      const found=await native('online',{method:'lookupLyrics',title:t.title,artist:t.artist,duration:t.duration})
+      if(t.lyrics||(!manual&&!m.settings.autoLyrics))return
+      if(!found.lyrics){if(t===m.current&&m.page==='lyrics')toast('No exact lyric match on LRCLIB');return}
+      const parsed=await engine({action:{type:'lyrics',text:found.lyrics}})
+      if(t.lyrics||!parsed.lines.length||(!manual&&!m.settings.autoLyrics))return
+      t.lyrics=found.lyrics;t.lyricSource='LRCLIB'
+      if(t===m.current){stopTranslation();m.lines=parsed.lines}
+      dirty()
+    }catch(e){if(t===m.current&&(manual||m.page==='lyrics'))toast(e)}
+    finally{
+      job.loading=false
+      if(m.searchingLyrics===t)m.searchingLyrics=null
+      if(t===m.current&&['lyrics','player'].includes(m.page))render()
+    }
+  })
 }
 async function lyricText(){
   stopTranslation()
@@ -127,7 +176,7 @@ async function lyricText(){
   if(t.lyrics){
     const r=await engine({action:{type:'lyrics',text:t.lyrics}})
     if(t===m.current)m.lines=r.lines
-  }
+  }else requestLyrics(t)
 }
 function snapshot(){return {page:m.page,detail:m.detail,tab:m.tab,scroll:$('main').scrollTop,query:m.query}}
 function go(page,detail){
@@ -286,6 +335,8 @@ async function poll(){
     }
     if(token!==change)return
     online.tick(data)
+    updatePresence(data)
+    if(data.playing&&m.settings.autoLyrics)requestLyrics(m.current)
     lastPoll=now;listenId=m.current.id
     m.status=data;m.pos=data.position;m.playing=data.playing;loaded=true
     if(redraw){if(m.page==='lyrics'||(m.page==='player'&&m.settings.previewLyrics))await lyricText();render()}
@@ -302,7 +353,7 @@ function modal(title,body){
 const item=(act,label,icon='',value='')=>b(act,label,icon,'navlink',value)
 function menu(t,slot='',index=-1){
   m.chosen=t
-  modal(t.title,item('enqueue','Play next','CornerDownRight','next')+item('enqueue','Add to queue','ListMusic')+item('addTo','Add to playlist','ListPlus')+
+  modal(t.title,item('startRadio','Start song radio','Radio')+item('enqueue','Play next','CornerDownRight','next')+item('enqueue','Add to queue','ListMusic')+item('addTo','Add to playlist','ListPlus')+
     item('dislike',m.state.dislikes.includes(t.id)?'Allow in discovery':'Hide from discovery','SkipForward',t.id)+
     item('artist','View artist','UserRound',t.artist)+item('album','View album','Disc3',t.album)+
     (t.remote&&t.canDownload!==false?item('saveRemote','Download','Download'):'')+
@@ -346,6 +397,20 @@ async function disconnectTracks(provider){
   render();dirty()
 }
 const online=onlineController({m,render,modal,go,toast,apply,addTracks,transport,mergeTracks,disconnectTracks})
+let lastPresence
+function updatePresence(data){
+  if(!m.discord||android)return
+  const t=m.current
+  const speed=m.room?1:m.settings.speed
+  const start=Math.round(Date.now()/1000-data.position/speed)
+  const end=Math.round(start+data.duration/speed)
+  const key=data.playing?t.id:null
+  if(lastPresence?.key===key&&(!key||Math.abs(start-lastPresence.start)<3&&Math.abs(end-lastPresence.end)<3))return
+  const sent=lastPresence={key,start,end}
+  native('presence',key?{title:t.title,artist:t.artist,start,end}:{}).catch(e=>{
+    if(lastPresence===sent){m.discord=false;lastPresence=null;toast(e);if(m.page==='settings')render()}
+  })
+}
 async function action(act,v){
   const p=m.settings,s=m.state
   if(dialog.open&&act!=='close')dialog.close()
@@ -358,6 +423,18 @@ async function action(act,v){
     case 'back':if(!back())go('home');return
     case 'forward':return back(true)
     case 'close':return dialog.close()
+    case 'refreshMix':m.rotation=(m.rotation||0)+1;break
+    case 'station':return go('detail',{name:v==='quick'?'Top picks':shelves.find(a=>a[0]===v)[1],ids:v==='quick'?m.picks:list,station:true})
+    case 'keepStation':await apply('create',{name:m.detail.name,ids:m.lists.main});toast('Saved to playlists');break
+    case 'currentRadio':case 'startRadio':{
+      const t=act==='currentRadio'?m.current:m.chosen
+      const ids=station(m,'radio',t)
+      if(!ids.length)return toast('No other eligible tracks. Add music or adjust discovery settings.')
+      if(!canControl())return
+      const radio=[t.id,...ids]
+      await transport('play',{ids:radio,index:0})
+      return go('detail',{name:t.title+' radio',ids:radio,station:true})
+    }
     case 'slide':m.mix=+v;break
     case 'saveMix':await apply('create',{name:mixes[m.mix].name,ids:mixes[m.mix].ids});toast('Saved to playlists');break
     case 'more':m.limit+=100;break
@@ -384,6 +461,25 @@ async function action(act,v){
     case 'resetLook':Object.assign(p,looks);toast('Nova style restored');break
     case 'eraseQueries':p.searches=[];toast('Search history cleared');break
     case 'mood':return go('detail',{name:v,ids:moodTracks(distinctTracks(m.tracks),v,s.dislikes)})
+    case 'discord':{
+      if(m.discord){
+        lastPresence=null;m.discord=false
+        await native('presence',{disconnect:true});break
+      }
+      return modal('Discord Rich Presence','<p>Share the playing title, artist and playback progress with the local Discord desktop app until Nova closes. Use your Discord application ID. No token is needed.</p>'+input('discordId','Application ID','','Numeric ID')+b('connectDiscord','Share for this session','Radio','pill primary'))
+    }
+    case 'connectDiscord':{
+      await native('presence',{client:$('#discordId').value.trim()})
+      m.discord=true;lastPresence=null;toast('Connected to Discord');break
+    }
+    case 'tasteFile':{
+      const data=await native('settingsFile')
+      if(!data)return
+      m.pendingTaste=importTaste(data)
+      return modal('Personalize discovery','<p>Use '+m.pendingTaste.length+' artist preferences in Made for you and song radio. This replaces previously imported preferences. Play counts and accounts stay separate.</p><p>'+m.pendingTaste.slice(0,5).map(([name])=>esc(name)).join(' · ')+'</p>'+b('useTaste','Use preferences','Check','pill primary'))
+    }
+    case 'useTaste':p.nikoTaste=m.pendingTaste;m.pendingTaste=null;toast('Discovery updated');break
+    case 'forgetTaste':delete p.nikoTaste;toast('Imported preferences removed');break
     case 'nikoImport':{
       if(m.room)throw Error('Leave the room before importing settings')
       const raw=await native('settingsFile')
@@ -412,8 +508,12 @@ async function action(act,v){
     }
     case 'switch':
       if(v==='hostOnly')return party.command('setHostOnlyControl',{enabled:!m.room.hostOnlyControl})
-      if(v==='spatial'||v==='skipSilence'||v==='timerFade')await setting(v,!p[v])
+      if(v==='automix'){
+        if(!p.automix&&!p.crossfade)await setting('crossfade',6)
+        await setting('automix',!p.automix)
+      }else if(v==='spatial'||v==='skipSilence'||v==='timerFade')await setting(v,!p[v])
       else p[v]=!p[v]
+      if(v==='cacheLyrics'&&!p.cacheLyrics)localStorage.removeItem('nova.translated.v1')
       if(v==='freshPicks')await apply()
       if(v==='chartShelf')run(()=>online.releases())
       if(v==='suggestOnline')m.suggestions=null
@@ -471,21 +571,24 @@ async function action(act,v){
       if(info){try{await navigator.clipboard.writeText(info.summary);toast('Replay summary copied')}catch{modal('Replay',input('summary','Listening summary',info.summary))}}
       return
     }
+    case 'clearTranslations':localStorage.removeItem('nova.translated.v1');translations.clear();toast('Translation cache cleared');break
+    case 'useTranslation':m.translated=cachedLyrics(m.current,p.language);break
     case 'translate':
       if(m.translated||m.translating){stopTranslation();break}
-      return modal('Translate lyrics','<p>Send this song’s lyric text to your own LibreTranslate server in batches. Target language is '+esc(languages[p.language])+'. You can change it in Settings. Supported languages depend on your server.</p>'+input('translator','HTTPS endpoint','','https://…/translate','url','autocomplete="off"')+b('translateConfirm','Send and translate','AudioLines','pill primary'))
+      return modal('Translate lyrics',(p.cacheLyrics&&cachedLyrics(m.current,p.language)?b('useTranslation','Use saved translation','Folder','pill soft'):'')+'<p>Send this song’s lyric text to your own LibreTranslate server in batches. Target language is '+esc(languages[p.language])+'. You can change it in Settings. Supported languages depend on your server.</p>'+input('translator','HTTPS endpoint','','https://…/translate','url','autocomplete="off"')+b('translateConfirm','Send and translate','AudioLines','pill primary'))
     case 'translateConfirm':return translateLyrics()
     case 'copyLyrics':{
       const text=m.lines.map((l,i)=>[l.text,l.background?.text,m.translated?.[i]?.main,m.translated?.[i]?.background].filter(Boolean).join('\n')).join('\n')
       try{await navigator.clipboard.writeText(text);toast('Lyrics copied')}catch{modal('Lyrics','<textarea class="copytext" readonly>'+esc(text)+'</textarea>')}
       return
     }
+    case 'findLyrics':requestLyrics(m.current,true);break
     case 'lyrics':{
       stopTranslation()
       const t=m.current,text=await native('lyrics')
       if(!text)return
       const r=await engine({action:{type:'lyrics',text}})
-      t.lyrics=text;if(t===m.current)m.lines=r.lines
+      t.lyrics=text;delete t.lyricSource;if(t===m.current)m.lines=r.lines
       break
     }
     case 'line':if(m.lines[+v].timed)return seek(Math.max(0,(m.lines[+v].ms+p.offset)/1000));return
@@ -494,7 +597,7 @@ async function action(act,v){
       m.server=url
       const room=act==='host'?await party.create(url,name):await party.join(url,name,code)
       if(!room)return
-      if(room){p.name=name;await native('skipSilence',{value:false});await native('speed',{value:1});if(!android)await native('crossfade',{value:0});await native('repeat',{mode:'off'});if(act==='host')shareQueue()}
+      if(room){p.name=name;await native('skipSilence',{value:false});await native('speed',{value:1});if(!android){await native('automix',{value:false});await native('crossfade',{value:0})}await native('repeat',{mode:'off'});if(act==='host')shareQueue()}
       break
     }
     case 'shareQueue':return shareQueue()
@@ -509,7 +612,7 @@ async function action(act,v){
 function paint(el){el.style.setProperty('--pct',(el.value-el.min)/(el.max-el.min)*100+'%')}
 async function setting(key,value){
   const p=m.settings
-  if(m.room&&['speed','crossfade','skipSilence'].includes(key))throw Error('Leave the room to change playback timing')
+  if(m.room&&['speed','crossfade','skipSilence','automix'].includes(key))throw Error('Leave the room to change playback timing')
   if(key.startsWith('eq')){
     const gains=p.gains.slice();gains[+key.slice(2)]=value
     await native('eq',{gains});p.gains=gains
@@ -519,12 +622,14 @@ async function setting(key,value){
   }
   dirty()
 }
+const setQuality=()=>native('quality',{wifi:+m.settings.wifiRate,mobile:+m.settings.cellRate})
 async function preferences(){
+  if(android)await setQuality()
   const p=m.settings
   await native('timerFade',{value:p.timerFade})
   await native('skipSilence',{value:p.skipSilence});await native('volume',{value:p.volume});await native('speed',{value:p.speed})
   await native('repeat',{mode:m.state.repeat})
-  if(!android){await native('spatial',{value:p.spatial});await native('crossfade',{value:p.crossfade})}
+  if(!android){await native('automix',{value:p.automix});await native('spatial',{value:p.spatial});await native('crossfade',{value:p.crossfade})}
   await native('eq',{gains:p.gains}).catch(toast)
 }
 let swipe
@@ -576,7 +681,7 @@ document.addEventListener('change',e=>{
   const pref=e.target.dataset.pref
   if(pref&&options[pref]&&Object.prototype.hasOwnProperty.call(options[pref],e.target.value)){
     if(pref==='language')stopTranslation()
-    m.settings[pref]=e.target.value;if(pref==='market')online.marketChanged();dirty();render();return
+    m.settings[pref]=e.target.value;if(android&&['wifiRate','cellRate'].includes(pref))run(setQuality);if(pref==='market')online.marketChanged();dirty();render();return
   }
   const key=e.target.dataset.range
   if(key==='seek'){dragSeek=false;run(()=>seek(+e.target.value))}

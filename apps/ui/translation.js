@@ -30,3 +30,23 @@ export async function translate(lines,request,active){
   await Promise.all([worker(),worker()])
   return active()?out:null
 }
+
+// A small, local-only cache. The key omits the translation server address.
+// Exact text matching invalidates a translation if a lyric file changes.
+export function cachedLyrics(track,language){
+  try{
+    const entry=JSON.parse(localStorage.getItem('nova.translated.v1')||'[]').find(x=>x.id===track.id&&x.language===language&&x.source===track.lyrics)
+    if(Array.isArray(entry?.lines))return entry.lines
+  }catch{}
+  return null
+}
+export function keepLyrics(track,language,lines){
+  try{
+    const entries=JSON.parse(localStorage.getItem('nova.translated.v1')||'[]')
+      .filter(x=>x.id!==track.id||x.language!==language).slice(0,19)
+    entries.unshift({id:track.id,source:track.lyrics,language,lines})
+    while(entries.length&&JSON.stringify(entries).length>1000000)entries.pop()
+    localStorage.setItem('nova.translated.v1',JSON.stringify(entries))
+    return !!entries.length
+  }catch{return false}
+}

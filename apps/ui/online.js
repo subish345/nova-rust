@@ -1,8 +1,10 @@
+import {recommend,tasteSummary} from './stations.js'
 import {discovery,catalogTypes,guestMethods,appendPage} from './discovery.js'
 import {spotifyPlaylist,musicVideos} from './niko.js'
 import {downloadable,compareVersions} from './library-tools.js'
 import {songIndex,collectLibrary,downloadQueue} from './playable.js'
-import {native} from './bridge.js'
+import {videoId} from './youtube.js'
+import {native,android} from './bridge.js'
 import {icon} from './icons.js'
 import {esc,clock} from './model.js'
 import {matcher,spotifyLists,youtubeList,listenCounter} from './matching.js'
@@ -66,7 +68,7 @@ function description(){
     case 'jellyfin':return 'Find songs on your own Jellyfin server and play the original files here.'
     case 'catalog':return 'Search iTunes metadata. Nova plays matching files from your library.'
     case 'spotify':return n.account.spotify?'Find Spotify tracks and playlists. Play matching copies here.':'Connect Spotify or import your library JSON to match your files.'
-    case 'youtube':return n.account.youtube?'Find YouTube music videos and play matching songs in your library.':'Add a YouTube Data API key to browse music videos and playlists.'
+    case 'youtube':return n.account.youtube?'Play videos in the YouTube player or choose a matching local copy.':'Open a YouTube Music link directly. Sign in with Google or use an API key to search.'
     case 'personal':return 'Browse a WebDAV folder or a playlist one folder at a time. Use Connect library in Play now to search subfolders.'
   }
 }
@@ -82,6 +84,15 @@ function connections(m){
   const account=n.account,sp=n.source==='spotify'
   if(n.source==='jellyfin')return '<div class="actions">'+(account.jellyfin?pill('ServerMusic','All songs','Library')+pill('ServerOff','Disconnect','X','jellyfin'):pill('Server','Connect Jellyfin','Library','jellyfin','primary'))+'</div>'
   if(n.source==='catalog')return '<div class="chips">'+Object.entries(catalogTypes).map(([key,label])=>pill('Kind',label,'',key,(n.kind||'catalog')===key?'active':'soft')).join('')+'</div><div class="actions">'+pill('Charts','Top songs','ChartNoAxesColumn')+pill('Sources','Connect library','FolderPlus')+b('import','Import files','Plus','pill outline')+'</div>'
+  if(n.source==='youtube'){
+    const google=account.google?pill('Likes','Liked videos','Heart')+pill('Mine','My playlists','ListMusic')+pill('GoogleOff','Sign out','X'):
+      account.googlePending?'<p>Finish authorization in your browser.</p>'+pill('GoogleOff','Cancel','X'):
+      pill('Google','Sign in with Google','UserRound','','primary')
+    return '<div class="actions">'+pill('VideoLink','Open link','Link2')+google+
+      (ready()?pill('VideoList','Playlist link','ListMusic'):'')+
+      (!account.google&&!account.googlePending?(ready()?pill('Disconnect','Remove API key','X','youtube'):connect('youtube')):'')+
+      (account.googleIssue?'<p>'+esc(account.googleIssue)+'</p>':'')+'</div>'
+  }
   if(sp&&account.pending)return `<div class="actions"><p>Finish signing in through your browser.</p>${pill('Disconnect','Cancel','X','spotify')}</div>`
   const file=sp?pill('ExportFile','Import Spotify JSON','FileMusic'):''
   if(!ready())return `<div class="actions">${connect(n.source)}${file}${sp&&account.problem?'<p>'+esc(account.problem)+'</p>':''}</div>`
@@ -99,6 +110,7 @@ function resultRow(r,i,match){
   let actions=''
   if(collection||artist)return `<button class="netrow collectionRow" data-act="${collection?'netAlbum':'netArtist'}" data-val="${i}" aria-label="View songs · ${title}"><i>${visual}</i><span class="caption"><strong>${title}</strong><small>${meta}</small></span>${icon('ChevronRight',18)}</button>`
   else if(folder)actions=pill('Folder','Browse','ChevronRight',i)
+  else if(n.source==='youtube')actions=pill('Video','YouTube','Play',i,'primary')+ib('netExternal','Open in YouTube Music','ArrowUpRight',i)+(match?pill('Copy','Local copy','Headphones',i):'')
   else if(personal)actions=ib('netAdd','Add to session','Plus',i)+pill('Play','Play','Play',i,'primary')
   else{
     if(match)actions=pill('Copy','Play','Play',i,'primary')
@@ -200,9 +212,11 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
     const account=await call('status')
     if(id!==accountRequest)return
     if((n.source==='spotify'||n.source==='youtube')&&before[n.source]&&!account[n.source])reset()
+    if(before.google&&!account.google&&n.source==='youtube')reset()
     n.account=account
     clearTimeout(pollTimer)
-    if(account.pending)pollTimer=setTimeout(()=>status().catch(toast),1200)
+    if(account.pending||account.googlePending||account.google)pollTimer=setTimeout(()=>status().catch(toast),account.pending||account.googlePending?1200:30000)
+    if(before.googlePending&&!account.googlePending)toast(account.google?'Google connected':account.googleIssue||'Sign-in cancelled')
     if(before.pending&&!account.pending)toast(account.spotify?'Spotify connected':account.problem||'Sign-in cancelled')
     if(JSON.stringify(before)!==JSON.stringify(account))paint()
   }
@@ -366,6 +380,33 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
   }
   async function action(act,v){
     switch(act){
+      case 'netCurate':return modal('AI music discovery','<p>Send up to 12 song titles and artists, imported artist preferences and a mood to your Nova server and its configured AI provider. No files or account tokens are sent.</p>'+input('curatorHost','Nova server',m.server||'','https://…','url')+input('curatorMood','Mood or activity','','Evening walk')+pill('CurateNow','Send and suggest','Sparkles','','primary'))
+      case 'netCurateNow':{
+        const query=tasteSummary(m,$('#curatorMood').value)
+        const server=$('#curatorHost').value.trim()
+        toast('Finding suggestions…')
+        m.aiIdeas=await recommend(server,query)
+        return modal('Explore suggestions','<p>Choose a suggestion to search the catalog.</p>'+m.aiIdeas.map((q,i)=>b('netIdea',q,'Search','navlink',i)).join(''))
+      }
+      case 'netIdea':n.draft=m.aiIdeas[v];return everywhere('catalog')
+      case 'netVideoLink':return modal('YouTube Music',input('videoInput','Video link or ID','','https://music.youtube.com/watch?v=…')+pill('OpenVideo','Open player','Play','','primary')+pill('OpenMusic','Open in YouTube Music','ArrowUpRight'))
+      case 'netVideo':case 'netExternal':case 'netOpenVideo':case 'netOpenMusic':{
+        if(m.room)return toast('Leave Listen Together before opening YouTube.')
+        const video=videoId(act==='netVideo'||act==='netExternal'?n.rows[v]?.key:$('#videoInput').value)
+        if(m.playing)await transport('toggle')
+        return native('youtubePlayer',{video,external:act==='netExternal'||act==='netOpenMusic'})
+      }
+      case 'netGoogle':
+        if(android){await native('googleLogin');return status()}
+        return modal('Sign in with Google','<p>Use a Google Desktop OAuth client with YouTube Data API v3 enabled. Grant read-only access in your browser for this session. Never enter your Google password here.</p>'+input('googleId','Desktop client ID','','…apps.googleusercontent.com')+input('googleSecret','Desktop client secret, if issued','','','password','autocomplete="off"')+pill('GoogleStart','Continue in browser','ArrowUpRight','','primary'))
+      case 'netGoogleStart':{
+        const client=$('#googleId').value.trim(),secret=$('#googleSecret').value.trim()
+        $('#googleSecret').value=''
+        await call('googleLogin',{client,secret});return status()
+      }
+      case 'netGoogleOff':reset();await call('googleLogout');return status()
+      case 'netMine':return load({method:'youtubeMine',name:'My playlists'})
+      case 'netLikes':return load({method:'youtubeLikes',name:'Liked videos'})
       case 'netSaveList':return saveSelection(m.lists.main.map(id=>m.get(id)))
       case 'netSave':return saveSelection()
       case 'netStartSave':return saveBatch()
@@ -485,6 +526,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
       case 'netSettings':return modal('Music connections',
         (n.account.lastfm==='pending'?b('netLastFinish','Finish Last.fm sign-in','Check','navlink'):'')+
         (n.account.lastfm?b('netLastStop',n.account.lastfm==='pending'?'Cancel Last.fm sign-in':'Disconnect Last.fm','X','navlink'):b('netLast','Connect Last.fm','AudioLines','navlink'))+pill('Sources','My music servers','Library')+ ['spotify','youtube','personal','listenbrainz'].map(key=>{
+        if(key==='youtube')return b('netTab','YouTube and Google','Radio','navlink','youtube')
         if(key==='listenbrainz')return b(n.account.listenbrainz?'netDisconnect':'netSetup',n.account.listenbrainz?'Disconnect ListenBrainz':'Connect ListenBrainz','AudioLines','navlink',key)
         const on=n.account[key]||(key==='spotify'&&n.account.pending)
         return b(on?'netDisconnect':'netSetup',on?(key==='youtube'?'Remove YouTube key':'Disconnect Spotify'):key==='personal'?'Connect my files':'Connect '+names[key],icons[key],'navlink',key)
@@ -550,6 +592,7 @@ export function onlineController({m,render,modal,go,toast,apply,addTracks,transp
           n.spec={method:'exportTracks',name:row.title};n.limit=100;n.rows=n.exports[v].rows
           return paint()
         }
+        if(row.playlist&&n.source==='youtube')return load({method:'youtubePlaylist',playlist:row.key,name:row.title,parent:n.spec})
         if(row.playlist)return load({method:'playlist',playlist:row.key,name:row.title})
         n.folders.push(n.spec)
         return load({method:'personal',url:row.url,name:row.title})

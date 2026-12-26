@@ -1,3 +1,4 @@
+import {station,shelves} from './stations.js'
 import {moods} from './niko.js'
 import {replay} from './listening.js'
 import {downloadable,rankings} from './library-tools.js'
@@ -127,16 +128,24 @@ function hints(m){
   if(!results?.rows.length||results.q!==m.query.trim()||!m.settings.suggestOnline)return ''
   return '<div class="chips hints">'+results.rows.map((row,i)=>b('netSuggestion',row.title+(row.artist&&row.title!==row.artist?' · '+row.artist:''),'Search','pill soft',i)).join('')+'</div>'
 }
+function stations(m){
+  const tiles=shelves.map(([key,name,desc,icon],index)=>{
+    const ids=station(m,key)
+    if(!ids.length)return ''
+    m.lists[key]=ids
+    return `<div class="station s${index}"><button data-act="station" data-val="${key}"><i>${I(icon,22)}</i><strong>${name}</strong><small>${desc}</small></button>${ib('track','Play '+name,'Play',key+':0','round',16)}</div>`
+  }).join('')
+  return tiles?`<section class="shelf">${band('Made for you','<div class="actions">'+ib('netCurate','AI music discovery','Sparkles','','round')+ib('refreshMix','Refresh mixes','RefreshCw','','round')+'</div>')}<div class="stations">${tiles}</div></section>`:''
+}
 function home(m){
-  const mine=m.tracks.filter(t=>!t.demo&&!t.publicDomain).reverse().map(t=>t.id)
-  const picks=[...new Set([...mine.slice(0,3),...m.tracks.map(t=>t.id)])].slice(0,6)
+  const picks=m.picks.slice(0,6)
   const recent=[...new Set(m.state.history)].slice(0,8)
   const p=m.settings
   const showRecent=p.recent&&recent.length
-  return (p.featured?hero(m):'')+(p.moods?chips('mood',Object.keys(moods).map(name=>[name,name]),''):'')+(p.quick?`<section class="shelf">${band('Quick picks',allBtn())}${cards(m,picks,'quick')}</section>`:'')+
+  return (p.featured?hero(m):'')+(p.moods?chips('mood',Object.keys(moods).map(name=>[name,name]),''):'')+(p.daily?stations(m):'')+(p.quick&&picks.length?`<section class="shelf">${band('Top picks',b('station','View all','ChevronRight','textbtn','quick'))}${cards(m,picks,'quick')}</section>`:'')+
     (p.chartShelf?chartShelf(m):'')+
     (p.onlineShelf?`<section class="shelf">${band('Stream in Nova',b('netBrowse','Browse all','ChevronRight','textbtn','',17))}${cards(m,recordings.slice(6,12).map(t=>t.id),'radio')}</section>`:'')+
-    (showRecent||p.daily?`<section class="shelf">${band(showRecent?'Recently played':'Your daily mix',allBtn(showRecent?'history':'explore'))}${rows(m,showRecent?recent:m.picks.slice(0,6))}</section>`:'')||
+    (showRecent?`<section class="shelf">${band('Recently played',allBtn('history'))}${rows(m,recent)}</section>`:'')||
     empty('House','Home is clear','Choose what appears here in Settings.',b('page','Settings','Settings','pill primary','settings')) 
 }
 function groups(m,key){
@@ -189,6 +198,7 @@ function detail(m){
   }
   let header=heading(title,queue?((m.canUndo?ib('undo','Undo','Undo2','','round'):'')+b('clear','Keep current','','pill soft')):(ids.length?playBtns('main'):'')+(l?ib('edit','Edit playlist','Ellipsis','','round'):''))
   if(!queue&&ids.some(id=>downloadable(m.get(id))))tools+='<div class="actions">'+b('netSaveList','Save online tracks','Download','pill soft')+'</div>'
+  if(page==='detail'&&m.detail?.station&&ids.length)tools+='<div class="actions">'+b('keepStation','Save as playlist','ListPlus','pill soft')+'</div>'
   if(page==='history')header+=`<div class="actions">${b('page','Listening stats','ChartNoAxesColumn','pill soft','stats')}${ids.length?b('clearHistory','Clear history','Trash2','pill soft'):''}</div>`
   if(m.detailQuery&&!ids.length)return header+tools+empty('SearchX','No matches','Try a different title or artist.')
   if(!ids.length)return header+empty('ListMusic','Nothing here yet',desc,page==='downloads'?b('link','Add link','Link2','pill primary'):b('page','Browse music','Library','pill primary','library'))
@@ -198,11 +208,11 @@ function player(m){
   const t=m.current
   const focus=`<div class="albumFocus">${cover(t)}<div class="band"><div><h2>${e(t.title)}</h2><button class="artist" data-act="artist" data-val="${e(t.artist)}">${e(t.artist)}</button></div>${like(m,t.id)}</div>${m.settings.showFormat?'<div class="nowFormat">'+e([t.format||'Audio',m.status.rate?m.status.rate+' Hz':'',m.status.channels?m.status.channels+' ch':''].filter(Boolean).join(' · '))+'</div>':''}${m.page==='player'&&m.settings.previewLyrics&&t.lyrics?'<button dir="auto" id="lyricPreview" data-act="page" data-val="lyrics">Open lyrics</button>':''}${seek(m)}${controls(m)}</div>`
   const lyric=m.page==='lyrics'
-  let content=lyric?(m.lines.length?`<div class="lyrics ${m.settings.lyricsSync&&m.lines[0]?.timed?'timed':''}">${m.lines.map((l,i)=>`<button dir="auto" data-act="line" data-val="${i}" class="line">${l.words.length?l.words.map(w=>`<span data-ms="${w.ms}">${e(w.text)}</span>`).join(''):e(l.text||'♪')}${l.background?'<small>'+e(l.background.text)+'</small>':''}${m.translated?.[i]?.main?`<small class="translated" dir="auto">${e(m.translated[i].main)}</small>`:''}${m.translated?.[i]?.background?`<small dir="auto">${e(m.translated[i].background)}</small>`:''}</button>`).join('')}</div>`:empty('MicVocal',t.demo?'Instrumental':'No lyrics attached','Import synced LRC, TTML or a plain text file.',b('lyrics','Open lyrics','Folder','pill soft'))):
+  let content=lyric?(m.lines.length?`<div class="lyrics ${m.settings.lyricsSync&&m.lines[0]?.timed?'timed':''}">${m.lines.map((l,i)=>`<button dir="auto" data-act="line" data-val="${i}" class="line">${l.words.length?l.words.map(w=>`<span data-ms="${w.ms}">${e(w.text)}</span>`).join(''):e(l.text||'♪')}${l.background?'<small>'+e(l.background.text)+'</small>':''}${m.translated?.[i]?.main?`<small class="translated" dir="auto">${e(m.translated[i].main)}</small>`:''}${m.translated?.[i]?.background?`<small dir="auto">${e(m.translated[i].background)}</small>`:''}</button>`).join('')}</div>`:empty('MicVocal',t.demo?'Instrumental':m.searchingLyrics===t?'Finding lyrics…':'No lyrics attached','Import timed lyrics or send the title and artist to LRCLIB.',b('lyrics','Open lyrics','Folder','pill soft')+(!t.demo&&m.searchingLyrics!==t?b('findLyrics','Find on LRCLIB','Search','pill primary'):''))):
   `<div class="facts">${band('Track details',ib('currentMenu','Track options','Ellipsis'))}
-    ${[['Album',t.album],['Genre',t.genre||'—'],['Source',t.provider|| (t.demo?'Nova Sessions':t.publicDomain?'Commons · Public domain':t.remote?'HTTPS':t.downloaded?'Download':'Local file')],['Format',t.format||'Auto'],['Decoder',m.status.rate?m.status.rate+' Hz · '+m.status.channels+' ch':'System player'],['Codec',m.status.decoder||t.format||'Unknown'],['Bitrate',m.status.bitrate?Math.round(m.status.bitrate/1000)+' kbps':'Unknown'],['Processing',android?'Media3':'32-bit float · Stereo'],['Physical endpoint','Unverified'],['Output',m.status.outputRate?m.status.outputRate+' Hz · Shared':'System default']].map(([k,v])=>`<div class="setting">${k}<span>${e(v)}</span></div>`).join('')}
-  <div class="actions">${b('page','Sound','SlidersVertical','pill soft','sound')}${b('timer',m.status.timer?'Timer on':'Sleep timer','Timer','pill soft')}</div></div>`
-  return `${m.settings.playerStyle==='artwork'&&t.art?'<div class="nowBackdrop">'+cover(t)+'</div>':''}<div class="playerHead">${ib('back','Back','ChevronDown')}<strong>${lyric?'Lyrics':'Now playing'}</strong><div class="actions">${m.settings.showRoom?ib('page','Listen together','Users','room'):''}${ib('currentMenu','Track options','Ellipsis','','smallOnly')}${ib('page','Queue','ListMusic','queue')}</div></div>
+    ${[['Album',t.album],['Genre',t.genre||'—'],['Source',t.provider|| (t.demo?'Nova Sessions':t.publicDomain?'Commons · Public domain':t.remote?'HTTPS':t.downloaded?'Download':'Local file')],['Format',t.format||'Auto'],['Decoder',m.status.rate?m.status.rate+' Hz · '+m.status.channels+' ch':'System player'],['Codec',m.status.decoder||t.format||'Unknown'],['Bit depth',m.status.depth?m.status.depth+' bit':'Unknown'],['Avg. bitrate',m.status.bitrate?Math.round(m.status.bitrate/1000)+' kbps':'Unknown'],['Processing',android?'Media3':'32-bit float · Stereo'],['Physical endpoint','Unverified'],['Output',m.status.outputRate?m.status.outputRate+' Hz · Shared':'System default']].map(([k,v])=>`<div class="setting">${k}<span>${e(v)}</span></div>`).join('')}
+  <div class="actions">${b('currentRadio','Song radio','Radio','pill soft')}${b('page','Sound','SlidersVertical','pill soft','sound')}${b('timer',m.status.timer?'Timer on':'Sleep timer','Timer','pill soft')}</div></div>`
+  return `${m.settings.playerStyle==='artwork'&&t.art?'<div class="nowBackdrop">'+cover(t)+'</div>':''}<div class="playerHead">${ib('back','Back','ChevronDown')}<strong>${lyric?(t.lyricSource==='LRCLIB'?'Lyrics · LRCLIB':'Lyrics'):'Now playing'}</strong><div class="actions">${m.settings.showRoom?ib('page','Listen together','Users','room'):''}${ib('currentMenu','Track options','Ellipsis','','smallOnly')}${ib('page','Queue','ListMusic','queue')}</div></div>
   <div class="full">${focus}<section class="right">${content}</section></div>
   <div class="actions centered">${b('page',lyric?'Now playing':'Lyrics',lyric?'Disc3':'MicVocal','pill soft',lyric?'player':'lyrics')}${lyric&&m.lines.length?b('translate',m.translating?'Cancel':m.translated?'Original':'Translate','AudioLines','pill soft')+ib('copyLyrics','Copy lyrics','Copy'):''}${lyric?b('lyrics','Import','Folder','pill soft'):''}${b('page','Queue','ListMusic','pill soft','queue')}${ib('page','Sound','SlidersVertical','sound','round smallOnly')}${ib('timer','Sleep timer','Timer','','round')}</div>`
 }
@@ -222,7 +232,7 @@ function sound(m){
   </section><section class="panel"><h2>Playback</h2>
   ${slider('volume','Volume',p.volume,0,1,.01,'%',Math.round(p.volume*100))}
   ${slider('speed','Speed',p.speed,.5,2,.05,'×')}
-  ${android?'':slider('crossfade','Crossfade',p.crossfade,0,12,1,' s')+toggle('Wider stereo','spatial',p.spatial)}
+  ${android?'':slider('crossfade','Crossfade',p.crossfade,0,12,1,' s')+toggle('AutoMix · beta','automix',p.automix)+(p.automix?'<p>Align beats at similar tempos. Speed and pitch can shift by up to 5%. Other transitions use a regular crossfade. Set crossfade above zero to mix.</p>':'')+toggle('Wider stereo','spatial',p.spatial)}
   ${toggle('Skip long silences','skipSilence',p.skipSilence)}${toggle('Autoplay similar tracks','autoplay',p.autoplay)}
   <div class="setting">Sleep timer ${b('timer',m.status.timer===-1?'End of track':m.status.timer?clock(m.status.timer):'Off','Timer','pill soft')}</div>
   ${android?'':'<p>Changing speed also changes pitch.</p>'}</section></div>`
@@ -242,15 +252,16 @@ function settings(m){
       (p.surface==='glass'?sw('softGlass','Reduce glass blur'):'')+pick('landing','Open Nova to'))}
     ${panel('Player','Disc3',pick('playerStyle','Artwork style')+sw('showFormat','Show audio format')+
       sw('fullBleed','Full-width artwork')+sw('showRoom','Listen Together shortcut')+(android?sw('hideStatus','Hide status bar in player'):sw('hideVolume','Hide volume slider')))}
-    ${panel('Lyrics','MicVocal',pick('language','Translation language')+pick('lyricsSize','Text size')+pick('lyricsAlign','Alignment')+sw('previewLyrics','Preview in player')+sw('lyricsSync','Follow timed lyrics')+sw('lyricsBlur','Blur inactive lines')+
+    ${panel('Lyrics','MicVocal',pick('language','Translation language')+pick('lyricsSize','Text size')+pick('lyricsAlign','Alignment')+sw('previewLyrics','Preview in player')+sw('lyricsSync','Follow timed lyrics')+sw('lyricsBlur','Blur inactive lines')+sw('autoLyrics','Automatically find lyrics')+'<p>When enabled, Nova sends the title and artist of songs without lyrics to LRCLIB. Local lyrics take priority.</p>'+sw('cacheLyrics','Keep translated lyrics offline')+(p.cacheLyrics?b('clearTranslations','Clear saved translations','Trash2','navlink'):'')+
       '<div class="setting">Timing offset<div class="actions">'+ib('offset','Earlier by 100 ms','SkipBack','-100')+'<button data-act="offset" data-val="0" title="Reset timing">'+p.offset+' ms</button>'+ib('offset','Later by 100 ms','SkipForward','100')+'</div></div>')}
-    ${panel('Home and library','Library',pick('sort','Song order')+sw('moods','Mood shortcuts')+sw('featured','Featured mix')+sw('quick','Quick picks')+sw('onlineShelf','Stream in Nova')+sw('chartShelf','Recent chart releases')+sw('suggestOnline','Send typing to iTunes for suggestions')+sw('recent','Recently played')+sw('daily','Daily mix')+sw('saveQueries','Remember local searches')+b('eraseQueries','Clear search history','Trash2','navlink'))}
+    ${panel('Home and library','Library',pick('sort','Song order')+sw('moods','Mood shortcuts')+sw('featured','Featured mix')+sw('quick','Top picks')+sw('onlineShelf','Stream in Nova')+sw('chartShelf','Recent chart releases')+sw('suggestOnline','Send typing to iTunes for suggestions')+sw('recent','Recently played')+sw('daily','Made for you')+sw('saveQueries','Remember local searches')+b('eraseQueries','Clear search history','Trash2','navlink'))}
     ${panel('Playback and sources','Headphones',tab('Sound and playback','SlidersVertical','sound')+sw('autoplay','Autoplay similar tracks')+
-      (android?sw('wifiOnly','Download only on Wi-Fi')+sw('stopRemoved','Stop when app is dismissed'):'')+
+      (android?pick('wifiRate','Wi-Fi adaptive audio')+pick('cellRate','Mobile adaptive audio')+sw('wifiOnly','Download only on Wi-Fi')+sw('stopRemoved','Stop when app is dismissed'):'')+
       pick('market','Catalog region')+b('netSources','Music servers','Library','navlink')+b('netSettings','Music connections','Radio','navlink')+b('importMenu','Music sources','FolderPlus','navlink')+tab('Listening stats','ChartNoAxesColumn','stats'))}
     ${panel('Queue and discovery','ListMusic',sw('swipeNext','Swipe right to play next')+sw('queueHistory','Show previous tracks in queue')+sw('totalTime','Show total duration')+sw('freshPicks','Avoid recent suggestions')+sw('musicOnly','Prefer audio in YouTube search')+sw('timerFade','Fade before sleep timer'))}
+    ${android?'':panel('Discord','Radio',b('discord',m.discord?'Disconnect Discord':'Connect desktop app','Radio','navlink')+'<p>Rich Presence shares your current song during this session.</p>')}
     ${panel('Last.fm','AudioLines',sw('lastNow','Share now playing')+sw('lastScrobble','Scrobble local music')+b('netSettings','Manage connections','Radio','navlink')+'<p>Sharing starts only when you connect Last.fm for this session.</p>')}
-    ${panel('Niko Music','Folder',b('nikoImport','Import Niko settings','Folder','navlink')+(m.lastNiko?b('nikoUndo','Undo last import','RefreshCw','navlink'):'')+'<p>Review compatible settings from a Niko v1 JSON backup. Account data stays out of Nova.</p>')}
+    ${panel('Niko Music','Folder',b('tasteFile','Import listening preferences','Headphones','navlink')+(p.nikoTaste?.length?b('forgetTaste','Remove imported artists ('+p.nikoTaste.length+')','Trash2','navlink'):'')+b('nikoImport','Import Niko settings','Folder','navlink')+(m.lastNiko?b('nikoUndo','Undo last import','RefreshCw','navlink'):'')+'<p>Review compatible settings from a Niko v1 JSON backup. Account data stays out of Nova.</p>')}
     ${panel('Profile','UserRound',input('name','Display name',p.name,'Your name','text','maxlength="32"')+b('name','Save name','Check','pill primary')+b('netUpdate','Check for updates','Download','navlink')+tab('Listen together','Users','room')+
       '<p>Nova 0.4.2 · '+(android?'Android':'Desktop')+'<br>Typing stays local unless online suggestions are on. Chart refresh sends your chosen region to Apple. Submitting a search checks iTunes and your connected Jellyfin server. Streaming a built-in recording connects to Wikimedia Commons. Provider searches go to the selected service. Rooms share track details and playback timing. ListenBrainz sharing is optional.</p>')}
     </div>`

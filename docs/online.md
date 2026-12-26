@@ -52,7 +52,9 @@ Select **Playlist link** after connecting to enter an open.spotify.com playlist 
 
 ## YouTube Music
 
-For in-app results, enable YouTube Data API v3 on your Google Cloud project and restrict your API key to that API. Choose **Add API key** under Online → YouTube Music. Nova uses [music-category video search](https://developers.google.com/youtube/v3/docs/search/list) and [public playlist items](https://developers.google.com/youtube/v3/docs/playlistItems/list). Each request uses project quota. Paste a public playlist link or ID to browse. Results come from YouTube and can differ from the YouTube Music catalog. Personal YouTube account feeds, cookie extraction, protected audio extraction and service downloads are outside this integration.
+See the [Discovery setup guide](../DISCOVERY.md) for direct links, public search, Google authorization, liked videos and playlists. The embedded player connects to YouTube separately from the native music engine. YouTube controls access to each video. Nova does not extract YouTube audio or transfer Google authorization tokens to the embedded player.
+
+Automatic lyric lookup is disabled by default. A manual lookup or enabling the option sends the title and artist to LRCLIB. Translation caching is a separate local setting. The optional AI discovery form shares the specified taste summary only after confirmation.
 
 ## Play online files directly in Nova
 

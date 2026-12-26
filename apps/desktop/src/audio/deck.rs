@@ -61,11 +61,18 @@ pub(super) enum Read {
 }
 
 pub(super) struct Deck {
+    pub decoder: Option<&'static str>,
+    pub bitrate: Option<u64>,
+    pub depth: Option<u32>,
     pub index: usize,
     pub position: f64,
     pub duration: f64,
     pub rate: u32,
     pub channels: usize,
+    pub envelope: super::beat::Envelope,
+    pub plan: Option<(f64, f64)>,
+    pub analyze: bool,
+    failure: Option<&'static str>,
     feed: Feed,
     buffer: VecDeque<Frame>,
     converter: Resampler,
@@ -75,10 +82,19 @@ pub(super) struct Deck {
 
 impl Deck {
     pub fn new(index: usize, track: &Track, position: f64) -> Self {
+        let mut envelope = super::beat::Envelope::default();
+        envelope.end = position;
         Self {
+            envelope,
+            plan: None,
+            analyze: false,
+            failure: None,
             index,
             position,
             duration: track.duration,
+            decoder: None,
+            bitrate: None,
+            depth: None,
             rate: 0,
             channels: 0,
             feed: Feed::new(track.src.clone(), position),
@@ -86,6 +102,42 @@ impl Deck {
             converter: Resampler::default(),
             phase: 0.,
             done: false,
+        }
+    }
+
+    fn pull(&mut self) -> bool {
+        if self.failure.is_some() {
+            return false;
+        }
+        match self.feed.blocks.try_recv() {
+            Ok(Ok(packet)) => {
+                self.decoder = packet.decoder;
+                self.depth = packet.depth;
+                self.bitrate = packet.bitrate;
+                self.rate = packet.rate;
+                self.channels = packet.channels;
+                if let Some(total) = packet.duration {
+                    self.duration = total;
+                }
+                if self.analyze {
+                    self.envelope.push(&packet.frames, packet.rate);
+                }
+                self.buffer.extend(packet.frames);
+            }
+            Err(TryRecvError::Empty) => return false,
+            Err(TryRecvError::Disconnected) => self.done = true,
+            Ok(Err(e)) => {
+                self.failure = Some(e);
+                return false;
+            }
+        }
+        true
+    }
+    pub fn prime(&mut self) {
+        for _ in 0..4 {
+            if self.done || self.envelope.end >= 8. || self.buffer.len() >= 800000 || !self.pull() {
+                break;
+            }
         }
     }
 
@@ -102,18 +154,8 @@ impl Deck {
     pub fn read(&mut self, seconds_per_sample: f64) -> Read {
         let needed = TAPS + self.phase as usize;
         while self.buffer.len() < needed && !self.done {
-            match self.feed.blocks.try_recv() {
-                Ok(Ok(packet)) => {
-                    self.rate = packet.rate;
-                    self.channels = packet.channels;
-                    if let Some(total) = packet.duration {
-                        self.duration = total;
-                    }
-                    self.buffer.extend(packet.frames);
-                }
-                Err(TryRecvError::Empty) => return Read::Pending,
-                Err(TryRecvError::Disconnected) => self.done = true,
-                Ok(Err(e)) => return Read::Failed(e),
+            if !self.pull() {
+                return self.failure.map_or(Read::Pending, Read::Failed);
             }
         }
         let advance = self.phase as usize;
@@ -126,7 +168,11 @@ impl Deck {
         let sample = if (step - 1.).abs() < 1e-10 && self.phase < 1e-10 {
             self.buffer[LEFT]
         } else {
-            self.converter.configure(step);
+            self.converter.configure(if self.analyze {
+                (step * 100.).ceil() / 100.
+            } else {
+                step
+            });
             self.converter.sample(&self.buffer, self.phase)
         };
         self.phase += step;

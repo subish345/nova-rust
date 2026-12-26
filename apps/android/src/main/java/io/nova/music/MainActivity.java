@@ -1,6 +1,10 @@
 package io.nova.music;
 
 import android.Manifest;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.Scope;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ComponentName;
@@ -175,6 +179,49 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static final int AUTHORIZE = 124;
+    private static final String YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+    private Long signingIn;
+
+    private void google(long id) {
+        if (signingIn != null) { reply(id, null, "Sign-in already active"); return; }
+        signingIn = id;
+        AuthorizationRequest request = AuthorizationRequest.builder()
+                .setRequestedScopes(Collections.singletonList(new Scope(YOUTUBE_SCOPE))).build();
+        Identity.getAuthorizationClient(this).authorize(request)
+            .addOnSuccessListener(this, result -> {
+                if (!result.hasResolution()) { finishGoogle(result); return; }
+                try {
+                    startIntentSenderForResult(result.getPendingIntent().getIntentSender(), AUTHORIZE,
+                            null, 0, 0, 0);
+                } catch (Exception e) { finishGoogle(null); }
+            }).addOnFailureListener(this, e -> finishGoogle(null));
+    }
+
+    private void finishGoogle(AuthorizationResult result) {
+        if (signingIn == null) return;
+        long id = signingIn;
+        signingIn = null;
+        if (result == null || result.getAccessToken() == null || !result.getGrantedScopes().contains(YOUTUBE_SCOPE)) {
+            reply(id, null, "Google authorization cancelled or unavailable. Check Play services and the app signing certificate registration.");
+            return;
+        }
+        Native.googleGrant(result.getAccessToken());
+        reply(id, null, null);
+    }
+
+    private void video(long id, JSONObject data) {
+        String key = data.optString("video");
+        if (!key.matches("[A-Za-z0-9_-]{11}")) { reply(id, null, "Invalid video ID"); return; }
+        try {
+            Intent intent = data.optBoolean("external")
+                ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://music.youtube.com/watch?v=" + key))
+                : new Intent(this, VideoActivity.class).putExtra("video", key);
+            startActivity(intent);
+            reply(id, null, null);
+        } catch (RuntimeException error) { reply(id, null, "Cannot open YouTube"); }
+    }
+
     private void online(long id, JSONObject data) {
         try {
             JSONObject result = new JSONObject(Native.online(data.toString()));
@@ -247,6 +294,8 @@ public final class MainActivity extends Activity {
                                 reply(id, null, "Choose a direct HTTPS audio file up to 256 MB");
                             }
                         });
+                        case "googleLogin" -> main.post(() -> google(id));
+                        case "youtubePlayer" -> main.post(() -> video(id, data));
                         case "online" -> catalog.execute(() -> online(id, data));
                         case "engine" -> reply(id, Native.dispatch(data.getString("input")), null);
                         case "load" -> reply(id, Vault.load(MainActivity.this), null);
@@ -304,6 +353,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent intent) {
         super.onActivityResult(request, result, intent);
+        if (request == AUTHORIZE) {
+            try {
+                finishGoogle(result == RESULT_OK && intent != null
+                    ? Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(intent) : null);
+            } catch (Exception e) { finishGoogle(null); }
+            return;
+        }
         if (pending == null || (request != TRACKS && request != LYRICS && request != SPOTIFY_FILE)) return;
         if (result == RESULT_OK && intent != null) read(request, intent);
         else {

@@ -1,5 +1,7 @@
 # Nova 0.4.2
 
+**[Discovery build guide](DISCOVERY.md)** · Open YouTube Music links, connect a Google library, find synced lyrics, import Niko artist preferences and create personalized stations. Linux includes beta AutoMix. The latest published release may predate these source changes.
+
 [Download Nova](https://github.com/subish345/nova-rust/releases/latest) · [Builds and tests](https://github.com/subish345/nova-rust/actions)
 
 Type any title in the main search bar and press **Enter** or tap **Search online**. The **Play in Nova** section lists playable copies first. Connect a Jellyfin server, a private WebDAV folder or a file playlist under **Online → Connect library**. No external music app is needed to play those files. Catalog listings alone do not supply a licensed stream.
@@ -31,7 +33,7 @@ To find a movie score, type the movie title and tap **Albums & film soundtracks*
 
 Choose **Online → Play now**. Type a title, artist, album or genre. Select a result to play it without leaving Nova. The six included samples work immediately. Import your music or choose **Connect library** to search your own WebDAV folders, M3U and XSPF playlists over HTTPS.
 
-Use the Online filter to play a remote copy or save selected search results as an offline playlist. Search online, Spotify and YouTube results identify matching files you can play. A catalog entry alone supplies no audio. See [setup and privacy](docs/online.md).
+Use the Online filter to play a remote copy or save selected search results as an offline playlist. Catalog results identify matching files you can play. YouTube results also open the official player. A catalog entry alone supplies no audio. See [setup and privacy](docs/online.md).
 
 ![Play now](docs/screenshots/linux-direct.png)
 

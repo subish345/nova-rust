@@ -1,6 +1,7 @@
 //! Native desktop transport. Commands and mixer state belong to one worker.
 //! Decoders supply bounded PCM blocks and the CPAL callback only drains the
 //! output ring. No filesystem, network, JSON or locking work in the callback.
+mod beat;
 mod deck;
 mod decode;
 mod dsp;
@@ -142,6 +143,7 @@ struct Player {
     stopped_after_song: bool,
     volume: f32,
     speed: f64,
+    automix: bool,
     crossfade: f64,
     skip_silence: bool,
     quiet: Silence,
@@ -172,6 +174,7 @@ impl Default for Player {
             stopped_after_song: false,
             volume: 1.,
             speed: 1.,
+            automix: false,
             crossfade: 0.,
             skip_silence: false,
             quiet: Silence::default(),
@@ -210,6 +213,9 @@ impl Player {
             "index": if track.is_some() { self.index as i64 } else { -1 },
             "position": self.position, "duration": duration, "playing": self.playing,
             "ended": self.ended, "timer": timer, "src": track.map(|t| &t.src),
+            "decoder":current.and_then(|d|d.decoder),
+            "bitrate":current.and_then(|d|d.bitrate),
+            "depth":current.and_then(|d|d.depth),
             "rate": current.map_or(0, |d| d.rate), "channels": current.map_or(0, |d| d.channels),
             "skipSilence":self.skip_silence,"outputRate": self.output_rate, "outputChannels": self.output_channels
         });
@@ -253,6 +259,9 @@ impl Player {
             Some("skipSilence") => {
                 self.skip_silence = input["value"].as_bool().ok_or("Expected a boolean")?;
                 self.quiet = Silence::default();
+            }
+            Some("automix") => {
+                self.automix = input["value"].as_bool().ok_or("Expected a boolean")?
             }
             Some("crossfade") => self.crossfade = number("value")?.clamp(0., 12.),
             Some("repeat") => {
@@ -374,6 +383,7 @@ impl Player {
         let deck = self
             .current
             .get_or_insert_with(|| Deck::new(self.index, &self.tracks[self.index], self.position));
+        deck.analyze = self.automix;
         let left = deck.left();
         if self.next.is_none() {
             if let Some(index) = self.following() {
@@ -382,6 +392,25 @@ impl Player {
                 if !track.src.starts_with("https://") || left <= (self.crossfade + 6.) * self.speed
                 {
                     self.next = Some(Deck::new(index, track, 0.));
+                }
+            }
+        }
+        if let Some(next) = self.next.as_mut() {
+            next.analyze = self.automix;
+            if self.automix && next.position == 0. && left <= (self.crossfade + 6.) * self.speed {
+                next.prime();
+                if next.plan.is_none() && left <= self.crossfade * self.speed + 0.1 {
+                    let current = self.current.as_ref().unwrap();
+                    let mut limit = (self.crossfade * self.speed).min(current.duration / 2.);
+                    if next.duration > 0. {
+                        limit = limit.min(next.duration / 2.);
+                    }
+                    next.plan = Some(beat::transition(
+                        current.envelope.detect(),
+                        next.envelope.detect(),
+                        current.duration,
+                        limit,
+                    ));
                 }
             }
         }
@@ -415,8 +444,15 @@ impl Player {
                     } else {
                         duration
                     };
+                    let (fade, ratio) = if self.automix {
+                        next.plan.map_or((fade, 1.), |(n, r)| (n.min(fade), r))
+                    } else {
+                        (fade, 1.)
+                    };
                     if fade > 0. && current.left() < fade {
-                        match next.read(interval) {
+                        // Ease varispeed back to normal over the final quarter.
+                        let rate = 1. + (ratio - 1.) * (4. * current.left() / fade).min(1.);
+                        match next.read(interval * rate) {
                             Read::Frame(other) => {
                                 let mix = next.position / (next.position + current.left());
                                 frame = dsp::overlap(frame, other, mix as f32);

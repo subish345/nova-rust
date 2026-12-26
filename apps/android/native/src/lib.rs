@@ -54,3 +54,15 @@ pub extern "system" fn Java_io_nova_music_Native_media(
         }
     })
 }
+
+#[no_mangle]
+pub extern "system" fn Java_io_nova_music_Native_googleGrant(
+    mut env: JNIEnv,
+    _class: JClass,
+    input: JString,
+) {
+    let result = env.get_string(&input);
+    if let Ok(value) = result {
+        nova_online::accept_google(value.into());
+    }
+}

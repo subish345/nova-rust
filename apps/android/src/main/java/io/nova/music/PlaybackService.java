@@ -28,6 +28,19 @@ public final class PlaybackService extends MediaLibraryService {
     private static PlaybackService active;
     static Player current() { return active != null ? active.player : null; }
     private ExoPlayer player;
+    private int wifiRate, mobileRate;
+    private android.net.ConnectivityManager network;
+    private final android.net.ConnectivityManager.NetworkCallback changes = new android.net.ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities caps) {
+            handler.post(() -> { if (active == PlaybackService.this) applyQuality(); });
+        }
+    };
+    private void applyQuality() {
+        android.net.NetworkCapabilities caps = network.getNetworkCapabilities(network.getActiveNetwork());
+        int rate = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? wifiRate : mobileRate;
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setMaxAudioBitrate(rate > 0 ? rate : Integer.MAX_VALUE).build());
+    }
     private Library library;
     private MediaLibrarySession session;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -86,6 +99,8 @@ public final class PlaybackService extends MediaLibraryService {
             }
         });
         active = this;
+        network = getSystemService(android.net.ConnectivityManager.class);
+        network.registerDefaultNetworkCallback(changes);
     }
 
     @Override public MediaLibrarySession onGetSession(MediaSession.ControllerInfo controller) {
@@ -104,6 +119,7 @@ public final class PlaybackService extends MediaLibraryService {
 
     @Override public void onDestroy() {
         active = null;
+        network.unregisterNetworkCallback(changes);
         NovaWidget.refresh(this, null);
         handler.removeCallbacksAndMessages(null);
         releaseEqualizer();
@@ -217,6 +233,11 @@ public final class PlaybackService extends MediaLibraryService {
             case "volume" -> {
                 userVolume = (float) Math.max(0, Math.min(1, request.getDouble("value")));
                 applyVolume();
+            }
+            case "quality" -> {
+                wifiRate = request.optInt("wifi");
+                mobileRate = request.optInt("mobile");
+                applyQuality();
             }
             case "timerFade" -> {
                 timerFade = request.getBoolean("value");
