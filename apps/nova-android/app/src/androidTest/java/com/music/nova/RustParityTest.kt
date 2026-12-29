@@ -299,7 +299,8 @@ class RustParityTest {
         val plan = requireNotNull(QueueTimeline.computeJumpOrder(tiers, 0, 2))
         assertEquals(listOf(0, 2, 1, 3), plan.newOrderIndices)
         assertEquals(listOf(1), QueueTimeline.upcomingUserQueueIndices(tiers, 0))
-        assertEquals(listOf(1, 0, 2, 3), QueueTimeline.sectionedOrder(listOf(3, 2, 1, 0), tiers))
+        // Preserves restored order within each tier: USER_QUEUE [1], CONTEXT [2, 0], AUTOPLAY [3].
+        assertEquals(listOf(1, 2, 0, 3), QueueTimeline.sectionedOrder(listOf(3, 2, 1, 0), tiers))
         assertEquals(listOf(1, 2, 0), QueueTimeline.avoidIdentityShuffle(listOf(0, 1, 2), listOf(0, 1, 2)))
         assertTrue(NovaRust.wasUsed("queue_timeline"))
     }

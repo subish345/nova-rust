@@ -244,6 +244,27 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred / non-blocking notes (#85): `contains_live_marker` Branch 2 Option A checks only 1 trailing line terminator (synthetic `"\n "` or `"\n\n"` edge); emulator `Medium_Phone` pass (`RustParityTest` 23 `@Test` methods covering all 49 `Java_*` symbols + full side-by-side Nova 1.10.1 vs NovaRust feature comparison) pending authorized `Medium_Phone`.
 - Optional future work: Batch `3c` (`local_groups`/`bucket_math`/numeric scoring).
 
+### Twelfth verified check — Final emulator parity (`RustParityTest` 23/23)
+
+- Verified side-by-side on `Medium_Phone` (`emulator-5554`, Android 15 / SDK 35, `1080x2400 @ 420dpi`, ABI `x86_64,arm64-v8a`) comparing published `Nova-v1.10.1-universal.apk` (`com.music.nova`, SHA-256 `5cb25a5eaaddfb22b984c3829109087cbd2844ad3ce0844fc750dd6720edb059`) against host-signed `com.dev.nova`:
+  - **Keystore finding:** Flatpak Android Studio signed `app-dev-universal-debug.apk` (`dace504a9095e6e582e91f21d6fb83c838034ce82cd692dab246008c70b6da78`) with `~/.var/app/com.google.AndroidStudio/config/.android/debug.keystore` (`SHA-256 D0:20:51:80:...`), mismatching host `~/.android/debug.keystore` (`EA:72:84:95:...`, sig `b6c91293`) used by `androidTest` and existing `com.dev.nova` on `Medium_Phone`. Rebuilt `:app:assembleDevDebug` and `:app:assembleDevDebugAndroidTest` offline on host Gradle so both install via `-r` without uninstalling `com.dev.nova`.
+  - **Built host-signed APK SHA-256s:**
+    - `app-dev-universal-debug.apk`: `cf08c6df386b523bc022e8a07123c88b32ad9172cd620bbbde85e9031e17b882` (160,009,954 B)
+    - `app-dev-debug-androidTest.apk`: `06ecae1222df65f4d052165899657ee4f4daf2385e8a3e6db72a4acede5c5030` (594,540 B)
+- **Android instrumentation (`RustParityTest`):**
+  - Initial run: `22/23 PASS`, 1 test-expectation typo at `RustParityTest.kt:302` (`expected:<[1, 0, 2, 3]> but was:<[1, 2, 0, 3]>`). Confirmed in `QueueTimeline.kt:334-337`: with `restored = [3, 2, 1, 0]` and `upcoming = [CONTEXT, USER_QUEUE, CONTEXT, AUTOPLAY]`, both `sectionedOrderKotlin` and Rust preserve restored order inside each tier (`USER_QUEUE [1], CONTEXT [2, 0], AUTOPLAY [3]`).
+  - After fixing line 302 only and rebuilding `:app:assembleDevDebugAndroidTest`: **`OK (23 tests)`**, `Time: 0.052s`, **`INSTRUMENTATION_CODE: -1`**.
+- **Offline cold-start, PSS memory, and logcat (`Active default network: none`):**
+  - `com.music.nova` (release R8/AOT, non-debuggable): `TotalTime = 979 ms`, `WaitTime = 980 ms`, `TOTAL PSS = 95,547 KB` (`TOTAL RSS = 196,620 KB`, `Native Heap = 23,584 KB`, `Java Heap = 20,508 KB`, `Unknown = 19,208 KB`).
+  - `com.dev.nova` (debuggable, unminified multi-dex): `TotalTime = 1,703 ms`, `WaitTime = 1,705 ms`, `TOTAL PSS = 265,362 KB` (`TOTAL RSS = 369,548 KB`, `Native Heap = 23,904 KB` [`+320 KB` vs ref], `Java Heap = 33,844 KB`, `Unknown = 161,824 KB`). PSS/cold-start delta reflects debuggable/unminified APK vs release R8/AOT.
+  - `logcat`: `nativeloader: Load .../lib/x86_64/libnova_core.so ...: ok` verified; **0** `AndroidRuntime:E`, `libc:F`, `DEBUG:F`, `art:F`, `FATAL EXCEPTION`, or `PlaybackException`.
+- **Side-by-side 18-screen offline visual parity (`1080x2400`, content crop `y=[100:2320]`):**
+  - **12/18 `0.0000%` content diff:** `daily-discovery`, `explore`, `search`, `settings`, `settings-storage` (`0.0000%` full-frame too); `local-songs`, `local-folders`, `local-all-3`, `history`, `equalizer`, `settings-playback`, `settings-local-music` (status-bar clock tick only).
+  - **6 non-zero content diffs (all state/animation, zero layout/logic regressions):** `player-collapsed` (`0.4193%`) & `queue` (`0.4193%`) and `lyrics` (`5.2349%`, all 4 embedded cues present) due to ref's pre-saved `Ten seconds` cue vs rust at `0:00` `Signal start`; `home` (`0.5214%`, `REPLAY '26` pill) & `library` (`54.2088%`, `YOUR LISTENING EXPERIENCE` card) due to ref's pre-existing play history; `radio` (`10.3894%`, MAE `0.3619`, max `13`) due to animated gradient phase drift.
+- **Local 3-format playback smoke (`Filter non-music audio` toggled OFF, tested, restored `true`):** `NovaDecoderCheck.m4a`, `Nova Preview.wav`, and `NovaSignal.flac` all reached `PLAYING(3)` with `error=null` and 0 crashes/errors in both `com.music.nova` and `com.dev.nova`.
+- **Not testable offline / emulator limits:** Google/YT Music sign-in, live Home/Explore/Radio feeds, YT/Addon search, Mixes generation, Spotify import, Listen Together sync, online lyrics fetch/romanization/translation, Automix 32 MB model download, populated Replay '26 history, Dolby Atmos (unsupported on emulator), USB DAC / bit-perfect / Bluetooth switching, and acoustic EQ/loudness listening.
+- **Cleanup:** removed `/sdcard/Music/NovaDecoderCheck.m4a`, `/sdcard/Music/Nova Preview.wav`, and `/data/local/tmp/ui*.xml` (pre-existing `/sdcard/Music/NovaSignal.flac` preserved); restored `wifi_on=1`, `mobile_data=1`, `airplane=0`; stopped `Medium_Phone` cleanly.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.
