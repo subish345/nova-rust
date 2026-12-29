@@ -162,6 +162,13 @@ object DailyDiscoveryPlanner {
         nowMs: Long,
         todayStartMs: Long,
         refreshTimestampsMs: List<Long>,
+    ): RefreshPolicyResult = DiscoveryRust.refresh(nowMs, todayStartMs, refreshTimestampsMs)
+        ?: checkManualRefreshKotlin(nowMs, todayStartMs, refreshTimestampsMs)
+
+    internal fun checkManualRefreshKotlin(
+        nowMs: Long,
+        todayStartMs: Long,
+        refreshTimestampsMs: List<Long>,
     ): RefreshPolicyResult {
         val todays = refreshTimestampsMs.filter { it >= todayStartMs }.sorted()
         if (todays.size >= MAX_MANUAL_REFRESHES_PER_DAY) {
@@ -177,6 +184,10 @@ object DailyDiscoveryPlanner {
     }
 
     fun pruneOldRefreshes(refreshTimestampsMs: List<Long>, cutoffMs: Long): List<Long> =
+        DiscoveryRust.prune(refreshTimestampsMs, cutoffMs)
+            ?: pruneOldRefreshesKotlin(refreshTimestampsMs, cutoffMs)
+
+    internal fun pruneOldRefreshesKotlin(refreshTimestampsMs: List<Long>, cutoffMs: Long): List<Long> =
         refreshTimestampsMs.filter { it >= cutoffMs }.takeLast(12)
 
     fun needsDailyRefresh(
@@ -191,7 +202,10 @@ object DailyDiscoveryPlanner {
     }
 
     /** Distills raw 24-hour play counts into one anonymous pattern label without sending timestamps. */
-    fun deriveListeningPattern(hourOfDay: List<Long>): String {
+    fun deriveListeningPattern(hourOfDay: List<Long>): String =
+        DiscoveryRust.listeningPattern(hourOfDay) ?: deriveListeningPatternKotlin(hourOfDay)
+
+    internal fun deriveListeningPatternKotlin(hourOfDay: List<Long>): String {
         if (hourOfDay.size < 24) return ""
         val total = hourOfDay.sum()
         if (total <= 0L) return ""
@@ -220,6 +234,16 @@ object DailyDiscoveryPlanner {
 
     /** Summarizes pre-analyzed cached tracks into an aggregate BPM/energy sweet spot. */
     fun buildAcousticSummary(
+        analyses: List<TrackAnalysis>,
+        likedOrTopIds: Set<String>,
+    ): DiscoveryAudioSummary? {
+        // A successful empty native result means there was no usable tempo.
+        val summary = DiscoveryRust.acoustics(analyses, likedOrTopIds)
+            ?: return buildAcousticSummaryKotlin(analyses, likedOrTopIds)
+        return if (summary.isEmpty()) null else DiscoveryAudioSummary(summary[0], summary[1])
+    }
+
+    internal fun buildAcousticSummaryKotlin(
         analyses: List<TrackAnalysis>,
         likedOrTopIds: Set<String>,
     ): DiscoveryAudioSummary? {

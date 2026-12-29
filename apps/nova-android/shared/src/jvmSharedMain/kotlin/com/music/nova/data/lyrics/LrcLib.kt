@@ -1,6 +1,7 @@
 package com.music.nova.data.lyrics
 
 import com.music.nova.data.Http
+import com.music.nova.rust.NovaRust
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -115,7 +116,26 @@ object LrcLib {
         val alignment: LyricAlignment,
     )
 
+    private external fun nativeStage(lrc: CharArray): IntArray?
+
     fun parseLrc(lrc: String): List<LyricLine> {
+        val rows = NovaRust.runOrNull("lrc") {
+            val fields = nativeStage(lrc.toCharArray()) ?: return@runOrNull null
+            if (fields.size % 3 != 0) return@runOrNull null
+            val staged = ArrayList<StagedLrcLine>(fields.size / 3)
+            for (index in fields.indices step 3) {
+                val start = fields[index + 1]
+                val end = fields[index + 2]
+                if (start !in 0..end || end > lrc.length) return@runOrNull null
+                val (text, alignment) = stripAlignmentMarker(lrc.substring(start, end))
+                staged.add(StagedLrcLine(fields[index].toLong(), text, alignment))
+            }
+            staged
+        }
+        return if (rows == null) parseLrcKotlin(lrc) else resolveLines(rows)
+    }
+
+    internal fun parseLrcKotlin(lrc: String): List<LyricLine> {
         val staged = lrc.lineSequence().flatMap { line ->
             // `[00:12.00][00:45.00]Chorus` is one line sung at each stamp: the
             // compressed form many LRC files use for a repeated chorus.
@@ -134,6 +154,10 @@ object LrcLib {
             }
         }.sortedBy { it.timeMs }.toList()
 
+        return resolveLines(staged)
+    }
+
+    private fun resolveLines(staged: List<StagedLrcLine>): List<LyricLine> {
         val all = staged.mapIndexed { index, entry ->
             val nextTimeMs = staged.getOrNull(index + 1)?.timeMs
             LyricLine(

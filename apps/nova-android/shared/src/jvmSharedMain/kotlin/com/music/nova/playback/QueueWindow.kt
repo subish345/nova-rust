@@ -590,25 +590,27 @@ class QueueWindow(
     }
 
     private fun freshOrder(firstNew: Int, cycle: Long): IntArray {
-        val fresh = (firstNew until canonicalCount).toList()
-        return if (shuffled && currentIndex != null) {
-            fresh.shuffled(Random(seedForExtension(cycle, firstNew))).toIntArray()
-        } else {
-            fresh.toIntArray()
-        }
+        if (!shuffled || currentIndex == null) return IntArray(canonicalCount - firstNew) { firstNew + it }
+        val orderSeed = seedForExtension(cycle, firstNew)
+        return QueueRust.order(orderSeed, canonicalCount, first = firstNew)
+            ?: (firstNew until canonicalCount).shuffled(Random(orderSeed)).toIntArray()
     }
 
     private fun shuffledOrderAnchoredAt(anchor: Int, cycle: Long): IntArray {
+        val orderSeed = seedForCycle(cycle)
+        QueueRust.order(orderSeed, canonicalCount, anchor = anchor)?.let { return it }
         val rest = (0 until canonicalCount).filter { it != anchor }
-            .shuffled(Random(seedForCycle(cycle)))
+            .shuffled(Random(orderSeed))
         return (listOf(anchor) + rest).toIntArray()
     }
 
     private fun orderForCycle(cycle: Long, previousFinal: Int?): IntArray {
         if (!shuffled) return IntArray(canonicalCount) { it }
 
+        val orderSeed = seedForCycle(cycle)
+        QueueRust.order(orderSeed, canonicalCount, previousFinal = previousFinal)?.let { return it }
         val result = (0 until canonicalCount).toMutableList()
-        result.shuffle(Random(seedForCycle(cycle)))
+        result.shuffle(Random(orderSeed))
         if (canonicalCount >= 2 && previousFinal != null && result.firstOrNull() == previousFinal) {
             val swapWith = result.indexOfFirst { it != previousFinal }
             if (swapWith >= 0) {

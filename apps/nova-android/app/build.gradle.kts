@@ -510,3 +510,20 @@ val verifyDevInstall = tasks.register("verifyDevInstall") {
     }
 }
 tasks.matching { it.name == "installDevDebug" }.configureEach { finalizedBy(verifyDevInstall) }
+
+// Keep all three ABI builds outside the source tree. Android packages the
+// resulting libraries together with the existing audio and room libraries.
+if (!providers.gradleProperty("novaReference").map { it.toBooleanStrict() }.getOrElse(false)) {
+    val rustLibs = layout.buildDirectory.dir("generated/rust/jniLibs")
+    val buildRustAndroid by tasks.registering(Exec::class) {
+        workingDir(rootProject.file("rust"))
+        environment("ANDROID_HOME", android.sdkDirectory.absolutePath)
+        commandLine("bash", "build-android.sh", rustLibs.get().asFile.absolutePath)
+        inputs.files(fileTree(rootProject.file("rust/src")), rootProject.file("rust/Cargo.toml"),
+            rootProject.file("rust/Cargo.lock"), rootProject.file("rust/build-android.sh"))
+        inputs.property("ndk", providers.environmentVariable("ANDROID_NDK_HOME").orElse("28.2.13676358"))
+        outputs.dir(rustLibs)
+    }
+    android.sourceSets.getByName("main").jniLibs.srcDir(rustLibs)
+    tasks.named("preBuild") { dependsOn(buildRustAndroid) }
+}

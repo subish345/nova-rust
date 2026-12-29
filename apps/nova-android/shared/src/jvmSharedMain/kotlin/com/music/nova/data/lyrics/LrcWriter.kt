@@ -24,7 +24,10 @@ package com.music.nova.data.lyrics
  * parse LRC, which are exactly the ones that can least afford three more lines
  * of markup at the top.
  */
-fun List<LyricLine>.toLrc(): String {
+fun List<LyricLine>.toLrc(): String =
+    LyricsRust.write(this, enhanced = false) ?: toLrcKotlin()
+
+internal fun List<LyricLine>.toLrcKotlin(): String {
     if (isEmpty()) return ""
     // Plain unsynced lyrics have no timestamps — emit clean text rows
     if (none { it.timeMs > 0L }) {
@@ -72,7 +75,10 @@ private fun LyricLine.flattened(): String =
 const val WORD_LYRICS_FIELD = "NOVA_LYRICS"
 const val LEGACY_WORD_LYRICS_FIELD = "NIKOMUSIC_LYRICS"
 
-fun List<LyricLine>.toEnhancedLrc(): String {
+fun List<LyricLine>.toEnhancedLrc(): String =
+    LyricsRust.write(this, enhanced = true) ?: toEnhancedLrcKotlin()
+
+internal fun List<LyricLine>.toEnhancedLrcKotlin(): String {
     if (isEmpty()) return ""
     if (none { it.isWordSynced || it.background?.isWordSynced == true }) return ""
     return sortedBy { it.timeMs }.joinToString("\n") { line -> stamp(line.timeMs) + line.enhancedBody() }

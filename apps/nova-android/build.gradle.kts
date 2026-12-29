@@ -69,3 +69,26 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
 }
+
+// Exercise JNI on the host too. A missing Rust library must fail the test run.
+val kotlinReference = providers.gradleProperty("novaReference").map { it.toBooleanStrict() }.orElse(false)
+val rustHostLibrary = file("rust/target/debug/" + System.mapLibraryName("nova_core"))
+val rustHost by tasks.registering(Exec::class) {
+    workingDir("rust")
+    environment("CARGO_TARGET_DIR", file("rust/target").absolutePath)
+    commandLine("cargo", "build", "--locked")
+    inputs.files(fileTree("rust/src"), file("rust/Cargo.toml"), file("rust/Cargo.lock"))
+    outputs.file(rustHostLibrary)
+}
+subprojects {
+    tasks.withType<Test>().configureEach {
+        if (kotlinReference.get()) {
+            systemProperty("nova.rust.mode", "kotlin")
+        } else {
+            dependsOn(rustHost)
+            inputs.file(rustHostLibrary)
+            systemProperty("nova.rust.mode", "required")
+            systemProperty("nova.rust.library", rustHostLibrary.absolutePath)
+        }
+    }
+}
