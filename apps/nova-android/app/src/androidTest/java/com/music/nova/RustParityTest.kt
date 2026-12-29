@@ -18,11 +18,16 @@ import com.music.nova.download.Mp4Sidx
 import com.music.nova.download.Mp4Tagger
 import com.music.nova.download.OfflineDash
 import com.music.nova.download.WebmTagger
+import com.music.nova.playback.EqualizerPreset
 import com.music.nova.playback.QueueWindow
-import java.io.ByteArrayOutputStream
+import com.music.nova.playback.manualCurve
 import com.music.nova.playback.smart.EnergySample
 import com.music.nova.playback.smart.TrackAnalysis
+import com.music.nova.playback.smart.TransitionTier
+import com.music.nova.playback.smart.assessTransitionTier
+import com.music.nova.playback.smart.resolveMixOutAnchor
 import com.music.nova.rust.NovaRust
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -189,5 +194,19 @@ class RustParityTest {
         assertEquals("init.mp4", init)
         assertEquals(listOf("seg-1.m4s", "seg-2.m4s"), media)
         assertTrue(NovaRust.wasUsed("manifest_file"))
+    }
+
+    @Test fun transitionPolicy() {
+        val a = TrackAnalysis(duration = 180.0, bpm = 120.0, beatConfidence = 0.85, mixOutTime = 174.0)
+        val b = TrackAnalysis(duration = 180.0, bpm = 124.0, beatConfidence = 0.8)
+        assertEquals(TransitionTier.BEATMATCHED, assessTransitionTier(a, b).tier)
+        assertEquals(174.0, resolveMixOutAnchor(a).time, 0.0)
+        assertTrue(NovaRust.wasUsed("transition_policy"))
+    }
+
+    @Test fun equalizerCurve() {
+        val curve = manualCurve(EqualizerPreset.BASS_BOOST.bands)
+        assertTrue(curve.preampDb < -3.0f && curve.preampDb > -6.0f)
+        assertTrue(NovaRust.wasUsed("eq_curve"))
     }
 }

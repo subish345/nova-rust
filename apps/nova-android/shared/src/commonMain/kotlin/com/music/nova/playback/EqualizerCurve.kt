@@ -166,13 +166,16 @@ fun toneCurve(x: Int, y: Int, focused: Boolean): EqCurve {
  * decibels add — and takes its actual peak. Runs on whoever changed the
  * setting, never on the audio thread.
  */
-private fun preampFor(gainsDb: FloatArray, qs: FloatArray): Float {
+private fun preampFor(gainsDb: FloatArray, qs: FloatArray): Float =
+    EqualizerCurveRust.preampFor(gainsDb, qs) ?: preampForKotlin(gainsDb, qs)
+
+internal fun preampForKotlin(gainsDb: FloatArray, qs: FloatArray): Float {
     var peak = 0f
     for (point in 0 until RESPONSE_POINTS) {
         val hz = responseFrequency(point)
         var sum = 0f
         for (slot in 0 until EqLayout.SLOTS) {
-            sum += sectionGainDb(EqLayout.slots[slot], gainsDb[slot], qs[slot], hz)
+            sum += sectionGainDbKotlin(EqLayout.slots[slot], gainsDb[slot], qs[slot], hz)
         }
         if (sum > peak) peak = sum
     }
@@ -193,7 +196,10 @@ private fun responseFrequency(point: Int): Float {
  * only bends the frequency axis near Nyquist, which is nowhere near where a
  * peak worth attenuating for lands.
  */
-internal fun sectionGainDb(slot: FilterSlot, gainDb: Float, q: Float, hz: Float): Float {
+internal fun sectionGainDb(slot: FilterSlot, gainDb: Float, q: Float, hz: Float): Float =
+    EqualizerCurveRust.sectionGainDb(slot, gainDb, q, hz) ?: sectionGainDbKotlin(slot, gainDb, q, hz)
+
+internal fun sectionGainDbKotlin(slot: FilterSlot, gainDb: Float, q: Float, hz: Float): Float {
     if (abs(gainDb) < 0.01f) return 0f
     val a = 10.0.pow(gainDb / 40.0)
     val a2 = a * a

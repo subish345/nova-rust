@@ -257,6 +257,26 @@ fun simultaneousVocalFraction(
     inStart: Double,
     rate: Double,
 ): Double? {
+    val native = TransitionPolicyRust.simultaneousVocalFraction(
+        outgoing = outgoing,
+        incoming = incoming,
+        outStart = outStart,
+        outEnd = outEnd,
+        inStart = inStart,
+        rate = rate,
+    )
+    if (native != null) return if (native.size == 2) native[1] else null
+    return simultaneousVocalFractionKotlin(outgoing, incoming, outStart, outEnd, inStart, rate)
+}
+
+internal fun simultaneousVocalFractionKotlin(
+    outgoing: TrackAnalysis,
+    incoming: TrackAnalysis,
+    outStart: Double,
+    outEnd: Double,
+    inStart: Double,
+    rate: Double,
+): Double? {
     val outMask = outgoing.vocalActivityMask
     val outCurve = outgoing.energyCurve
     val inMask = incoming.vocalActivityMask
@@ -301,6 +321,12 @@ const val VOCAL_CLASH_TOLERANCE = 0.05
  * no usable curve.
  */
 fun audibleSecondsBetween(analysis: TrackAnalysis, start: Double, end: Double): Double? {
+    val native = TransitionPolicyRust.audibleSecondsBetween(analysis, start, end)
+    if (native != null) return if (native.size == 2) native[1] else null
+    return audibleSecondsBetweenKotlin(analysis, start, end)
+}
+
+internal fun audibleSecondsBetweenKotlin(analysis: TrackAnalysis, start: Double, end: Double): Double? {
     val curve = analysis.energyCurve
     if (curve.size < 2 || end <= start) return null
     val energies = curve.map { it.energy }.filter { it.isFinite() && it >= 0 }.sorted()
@@ -350,7 +376,10 @@ fun audibleSecondsBetween(analysis: TrackAnalysis, start: Double, end: Double): 
  * before the point to bed under the outgoing track, and how vocal that intro
  * is all move a candidate up or down.
  */
-fun rankMixInCandidates(analysis: TrackAnalysis): List<RankedMixCandidate> {
+fun rankMixInCandidates(analysis: TrackAnalysis): List<RankedMixCandidate> =
+    TransitionPolicyRust.rankMixInCandidates(analysis) ?: rankMixInCandidatesKotlin(analysis)
+
+internal fun rankMixInCandidatesKotlin(analysis: TrackAnalysis): List<RankedMixCandidate> {
     val candidates = analysis.mixInCandidates.filter { it.time.isFinite() && it.time >= 0 }
     if (candidates.isEmpty()) return emptyList()
     val beatSeconds = analysis.beatInterval.orZero()
@@ -428,6 +457,14 @@ fun rankMixOutCandidates(
     analysis: TrackAnalysis,
     contentEnd: Double = 0.0,
     duration: Double = 0.0,
+): List<RankedMixCandidate> =
+    TransitionPolicyRust.rankMixOutCandidates(analysis, contentEnd, duration)
+        ?: rankMixOutCandidatesKotlin(analysis, contentEnd, duration)
+
+internal fun rankMixOutCandidatesKotlin(
+    analysis: TrackAnalysis,
+    contentEnd: Double = 0.0,
+    duration: Double = 0.0,
 ): List<RankedMixCandidate> {
     val end = resolveContentEnd(analysis, contentEnd, duration)
     if (end <= 0) return emptyList()
@@ -475,6 +512,15 @@ fun resolveMixOutAnchor(
  * `reasons.first()` as the routing verdict.
  */
 fun assessTransitionTier(
+    analysis: TrackAnalysis,
+    nextAnalysis: TrackAnalysis,
+    /** Advanced Automix: the same stretch window as classic ([stretchReachable]); kept for callers. */
+    advanced: Boolean = false,
+): TransitionPolicyVerdict =
+    TransitionPolicyRust.assessTransitionTier(analysis, nextAnalysis, advanced)
+        ?: assessTransitionTierKotlin(analysis, nextAnalysis, advanced)
+
+internal fun assessTransitionTierKotlin(
     analysis: TrackAnalysis,
     nextAnalysis: TrackAnalysis,
     /** Advanced Automix: the same stretch window as classic ([stretchReachable]); kept for callers. */

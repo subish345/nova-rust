@@ -2,6 +2,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod discovery;
+mod eq_curve;
 mod flac_tagger;
 mod lrc;
 mod lyric_gaps;
@@ -14,5 +15,6 @@ mod offline_dash;
 mod playlist_order;
 mod queue;
 mod ranking;
+mod transition_policy;
 mod version_map;
 mod webm_tagger;

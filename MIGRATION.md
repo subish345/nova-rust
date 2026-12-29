@@ -140,6 +140,26 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred: `Medium_Phone` instrumentation deferred (`adb: device unauthorized` headless; awaiting visible authorization for combined `RustParityTest` + full side-by-side feature comparison vs `Nova-v1.10.1-universal.apk`). No physical ARM hardware run yet.
 - Next: Batch 6a+6c (`TransitionPolicy.kt`, `EqualizerCurve.kt`), then Batch 3b / 6b / 6d / 4a / 4b.
 
+### Seventh verified batch (Batch 6a+6c)
+
+- Modules ported offline with zero new Cargo crates (`unsafe = 0`, zero non-test `.unwrap()`/`.expect()`/`panic!` across all 18 `rust/src/*.rs`, all **29 `extern "system"` fns** wrapped in `catch_unwind` + `exception_check`/`exception_clear`, `*Kotlin` fallbacks retained):
+  - `transition_policy`: `rust/src/transition_policy.rs`, `shared/src/{commonMain,jvmSharedMain}/kotlin/com/music/nova/playback/smart/TransitionPolicyRust.kt`, `TransitionPolicy.kt`, `TransitionPolicyRustParityTest.kt` (zero strings over JNI via type codes and source indices / `-1..-3` fallbacks; `jvm_f64_cmp`, NaN-propagating `kotlin_max`/`kotlin_min`, `orZero`/`clamp`, `alignTempoOctave`, `stretchReachable` `1e-9` epsilon, `floor((len-1)*0.85)`, exact reason ordering).
+  - `eq_curve`: `rust/src/eq_curve.rs`, `shared/src/{commonMain,jvmSharedMain}/kotlin/com/music/nova/playback/EqualizerCurveRust.kt`, `EqualizerCurve.kt`, `EqualizerCurveRustParityTest.kt` (exact `f32`-before-widening order, `0.01f` threshold; runs only on slider/preset/tone-pad change, never audio thread).
+  - Android instrumentation: `RustParityTest.kt` adds `transitionPolicy` and `equalizerCurve` (15 `@Test` methods covering all 29 `Java_*` symbols).
+- Verified results (independent verifier #59 passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`53 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 192 suites, `1700` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - JVM Kotlin-reference (`-PnovaReference=true`): 192 suites, `1700` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - Native `.so` checks (NDK `28.2.13676358`, `app-dev-universal-debug.apk`): 29 `Java_*` symbols exported (`T`, identical across all 3 ABIs) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a` (559,248 B), `armeabi-v7a` (402,016 B), and `x86_64` (624,408 B).
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `027ac10c8e18c6e2a8484d1d597fc6ea3d4b347abe4965ccb1df4469ff0dd278` (160,577,777 B)
+  - `app-dev-arm64-v8a-debug.apk`: `fc356f51a501c01a0e12721bae78a81f6081128a933c89205ebc73c994f4576a` (103,576,073 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `e3c4bc1cec195071316778579e0d184ec9094893f59dd17c4fb6e04df4286a21` (97,405,939 B)
+  - `app-dev-x86_64-debug.apk`: `a3242fc3bff427160a5e13f7d46dd040b7ecc8d1bf592d4eb6981f52b39b8fdd` (106,737,770 B)
+  - `app-dev-debug-androidTest.apk`: `c214354343a7bb771590ca6229e1e222c042df6cc62ee28eb7db2bc5d0968583` (589,827 B)
+- Caveats / deferred: `Medium_Phone` instrumentation deferred (`adb: device unauthorized` headless; awaiting visible authorization for combined `RustParityTest` — 15 tests covering all 29 `Java_*` symbols — and full side-by-side Nova 1.10.1 vs NovaRust feature/screen comparison). No physical ARM hardware run yet.
+- Next remaining batches: `3b` (`syllable_runs`, `enhanced_lrc`, `lyric_alignments`, `background_vocals`), `6b` (`loop_mix`), `6d` (`transition_planner`), `4a` (`QueueTimeline` index planners), `4b` (`QueueBuilder.orderForSmoothMix`), plus optional `3c` (`local_groups`/`bucket_math`/numeric scoring).
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.
