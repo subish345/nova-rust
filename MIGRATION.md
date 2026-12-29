@@ -2,7 +2,7 @@
 
 ## Scope and constraints
 
-Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source commit `fb4f587b9226e3bf2a0976f076b11c7a0d1c319b`) into Rust. Keep the existing Compose interface, controls, storage formats, offline behavior and Android integration working. Only push to `subish345/nova-rust`. Never commit credentials, signing keys or private media. Preserve the separate 0.5.0 client in `apps/android`, the desktop app and the existing crates.
+Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source commit `fb4f587b9226e3bf2a0976f076b11c7a0d1c319b`) into Rust. Keep the existing Compose interface, controls, storage formats, offline behavior and Android integration working. Local development only: do not push, publish, or upload anything to GitHub or any remote. Never commit credentials, signing keys or private media. Preserve the separate 0.5.0 client in `apps/android`, the desktop app and the existing crates.
 
 ## Work plan
 
@@ -22,6 +22,29 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Kotlin fallback is retained. The normal host test task requires native execution. Pass `-PnovaReference=true` to run the Kotlin reference suite.
 - Android 15 x86_64 compared the original release with the development package installed alongside it. Both played the same local FLAC test signal offline and displayed all four embedded lyric cues. Home and Discovery matched pixel for pixel within the tested app area. Player and lyrics were captured at different playback positions.
 - Next, compare recommendation ordering with Nova's existing diversity and pacing rules. Keep feature scoring unchanged until ordering has passed its own tests.
+
+### Second verified batch (Recommendation Ranking ordering)
+
+- Active workspace copied from `outputs/NovaRust` (`d0336ac`) to `/home/subish-loq/Developement/nova-rust`; `outputs/NovaRust` and `outputs/Nova` left untouched.
+- Verification discipline adopted from `erkamyaman/rust-anything` v6.5.0 patterns (without duplicating `nova-core`'s JNI bridge): `cargo fmt --check`, `cargo clippy --locked --offline --all-targets -- -D warnings`, `catch_unwind` + `exception_check`/`exception_clear` at the JNI boundary, pre-alloc bounds checks (`usize::try_from`, modulo check, `try_reserve_exact`), `// SAFETY:` comments on any `unsafe` block, 16 KB `LOAD` alignment, `Java_*` dynamic export checks, and explicit Kotlin/JVM parity edge cases.
+- Ported recommendation ordering (`apps/nova-android/rust/src/ranking.rs`, `rust-version = "1.88"` in `rust/Cargo.toml`, `mod ranking;` in `rust/src/lib.rs`) with `RankingRust.kt` (`commonMain` expect + `jvmSharedMain` actual), `RecommendationEngine.kt` (`ScoredTrack` promoted to `internal`, `orderScoredKotlin` extracted, `orderScored` routed through `RankingRust.order`, scoring lines 535-770 unchanged), `RankingRustParityTest.kt`, and `RustParityTest.kt#ranking`.
+- Confirmed `ranking::tests::novelty_and_spacing_before_relaxation` expectation `[1, 0, 2, 3]` matches `RecommendationEngine.kt:771-859` (pass 0 blocks `2` and `3`, so pass 1 selects `2` before `3`).
+- Fallback semantics retained: `nova.rust.mode=required` throws `IllegalStateException` on native error/invalid negative `limit` with non-empty pool; `auto`/`kotlin` fall back to `orderScoredKotlin` (which throws `IllegalArgumentException` on negative `limit`). Empty pool with negative `limit` returns `emptyList()`.
+- Verified results (Temurin OpenJDK `21.0.6+7-LTS`; JDK 17 not installed locally):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`21 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 181 suites, `1674` tests, `1` skipped (`GeniusTest`), `0` failures/errors (`RankingRustParityTest`: 5/5 asserting `NovaRust.wasUsed("ranking")`).
+  - JVM Kotlin-reference (`-PnovaReference=true`): 181 suites, `1674` tests, `1` skipped (`GeniusTest`), `0` failures/errors (`RankingRustParityTest`: 5/5).
+  - Native `.so` checks (`app-dev-universal-debug.apk`): `Java_com_music_nova_data_RankingRust_nativeOrder` plus all 7 Batch 1 `Java_*` symbols exported (`T`), and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+  - Emulator `Medium_Phone` (API 35, `x86_64`, `-gpu software`): `RustParityTest` `4/4` PASS (`lyricsRoundTrip`, `shuffleAndRestore`, `discovery`, `ranking`; `Time: 0.017`, `INSTRUMENTATION_CODE: -1`); logcat clean.
+  - Visual parity (offline, dark theme, `NovaSignal.flac`): Home `0 / 2,397,600 (0.0000%)` content diff, Daily Discovery `0 / 2,592,000 (0.0000%)` full/content diff, Lyrics (`0:10`, controls visible) `1,223 / 2,397,600 (0.0510%)` (`Hi-Res Lossless` badge shimmer only).
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `7324b382df4992dcaeb041b56a3f12fc8d850341689b8ad27cd6206c7cc870e7`
+  - `app-dev-arm64-v8a-debug.apk`: `eba09fc68f8538d72714105857eb20beb7e8424b4be7e3ffa951cf529d8fffae`
+  - `app-dev-armeabi-v7a-debug.apk`: `d6405b3cd58a5b495412bf7b72c8fe2a6d7e22c173db4909b42336424380ba96`
+  - `app-dev-x86_64-debug.apk`: `a9de6f47a81d03940f840d54fa0ae206326749fccf55e7db9dffeebded2fd6a9`
+  - `app-dev-debug-androidTest.apk`: `a0cbd3f0905d2d2b75ee20163031258c999cf841bb704a5cee5105f6160adc11`
+- Caveats: direct `orderScoredKotlin` comparison runs on JVM only (`internal` to `:shared`); standalone collapsed Player shot was not re-captured at matched timestamp; Batch 1 `catch_unwind`/`try_from` hardening deferred; no physical ARM hardware run yet.
+- Next: Batch 3a (`playlist_order`, `version_map`, `lyric_gaps`).
 
 ### Build and test
 

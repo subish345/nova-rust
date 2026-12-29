@@ -5,3 +5,4 @@ mod discovery;
 mod lrc;
 mod lyrics;
 mod queue;
+mod ranking;

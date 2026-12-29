@@ -2,10 +2,12 @@ package com.music.nova
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.music.nova.data.DailyDiscoveryPlanner
+import com.music.nova.data.RecommendationEngine
 import com.music.nova.data.RefreshPolicyResult
 import com.music.nova.data.lyrics.LrcLib
 import com.music.nova.data.lyrics.toEnhancedLrc
 import com.music.nova.data.lyrics.toLrc
+import com.music.nova.data.model.Song
 import com.music.nova.playback.QueueWindow
 import com.music.nova.playback.smart.EnergySample
 import com.music.nova.playback.smart.TrackAnalysis
@@ -54,5 +56,32 @@ class RustParityTest {
         assertEquals(input, parsed.toEnhancedLrc())
         assertTrue(NovaRust.wasUsed("lrc"))
         assertTrue(NovaRust.wasUsed("lyrics"))
+    }
+
+    @Test fun ranking() {
+        val candidates = listOf(
+            RecommendationEngine.TrackCandidate(Song("a0", "Song A0", "Artist A", null, isCatalogueSong = true), sourceOrder = 0, genres = listOf("rock")),
+            RecommendationEngine.TrackCandidate(Song("a1", "Song A1", "Artist A", null, isCatalogueSong = true), sourceOrder = 1, genres = listOf("jazz")),
+            RecommendationEngine.TrackCandidate(Song("b0", "Song B0", "Artist B", null, isCatalogueSong = true), sourceOrder = 2, genres = listOf("rock")),
+            RecommendationEngine.TrackCandidate(Song("c0", "Song C0", "Artist C", null, isCatalogueSong = true), sourceOrder = 3, genres = listOf("pop")),
+            RecommendationEngine.TrackCandidate(Song("d0", "Song D0", "Artist D", null, isCatalogueSong = true), sourceOrder = 4, genres = listOf("folk")),
+        )
+        val profile = RecommendationEngine.ListenerProfile(
+            artists = listOf(RecommendationEngine.ArtistAffinity(name = "Artist A", plays = 3, totalMs = 300_000L)),
+            favoriteGenres = mapOf("rock" to 0.5),
+        )
+        val ranked = RecommendationEngine.rankTracks(
+            candidates = candidates,
+            profile = profile,
+            mode = RecommendationEngine.RankingMode.DISCOVERY,
+            limit = 4,
+            seed = 7L,
+        )
+        assertEquals(4, ranked.size)
+        assertEquals(4, ranked.map { it.videoId }.toSet().size)
+        // Artist A is familiar; DISCOVERY novelty rule prioritizes unfamiliar artists B, C, D first.
+        assertEquals("a0", ranked.last().videoId)
+        assertEquals(setOf("b0", "c0", "d0"), ranked.take(3).map { it.videoId }.toSet())
+        assertTrue(NovaRust.wasUsed("ranking"))
     }
 }

@@ -529,6 +529,16 @@ object RecommendationEngine {
         }
     }
 
+    internal data class ScoredTrack(
+        val song: Song,
+        val score: Double,
+        val isFamiliar: Boolean,
+        val isDiscovery: Boolean,
+        val isUnfamiliarArtist: Boolean,
+        val primaryArtistKey: String,
+        val primaryGenreKey: String,
+    )
+
     /**
      * Scores and orders [candidates] into a personalized, diverse, playable queue.
      */
@@ -547,16 +557,6 @@ object RecommendationEngine {
         val artistScores = buildArtistScoreMap(profile)
         val rng = Random(seed)
         val moodRule = mood?.let(::ruleFor)
-
-        data class ScoredTrack(
-            val song: Song,
-            val score: Double,
-            val isFamiliar: Boolean,
-            val isDiscovery: Boolean,
-            val isUnfamiliarArtist: Boolean,
-            val primaryArtistKey: String,
-            val primaryGenreKey: String,
-        )
 
         val deduped = linkedMapOf<String, TrackCandidate>()
         for (candidate in candidates) {
@@ -773,6 +773,27 @@ object RecommendationEngine {
         }
 
         // Order descending, then apply diversity & familiar/discovery pacing
+        return orderScored(scored, mode, !profile.isEmpty, limit)
+    }
+
+    internal fun orderScored(
+        scored: List<ScoredTrack>,
+        mode: RankingMode,
+        personalized: Boolean,
+        limit: Int,
+    ): List<Song> {
+        if (scored.isEmpty()) return emptyList()
+        return RankingRust.order(scored, mode, personalized, limit)
+            ?.map { scored[it].song }
+            ?: orderScoredKotlin(scored, mode, personalized, limit)
+    }
+
+    internal fun orderScoredKotlin(
+        scored: List<ScoredTrack>,
+        mode: RankingMode,
+        personalized: Boolean,
+        limit: Int,
+    ): List<Song> {
         val pool = scored.sortedByDescending { it.score }.toMutableList()
         if (pool.isEmpty()) return emptyList()
 
@@ -794,8 +815,8 @@ object RecommendationEngine {
 
         while (result.size < limit && pool.isNotEmpty()) {
             val wantDiscoverySwitch = (mode == RankingMode.MOOD || mode == RankingMode.SUPERMIX) &&
-                !profile.isEmpty && result.isNotEmpty()
-            val enforceNoveltyRatio = mode == RankingMode.DISCOVERY && !profile.isEmpty
+                personalized && result.isNotEmpty()
+            val enforceNoveltyRatio = mode == RankingMode.DISCOVERY && personalized
             var pickIdx = -1
             val maxPass = if (result.size < minHealthyQueue) 2 else 1
 
