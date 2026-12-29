@@ -135,7 +135,13 @@ internal object OfflineDash {
      * guessing. Media3 remains the real DASH implementation — this only has to
      * be right about the manifests that reach a download.
      */
-    internal fun parse(manifest: String): Plan {
+    internal fun parse(manifest: String): Plan = when (val res = OfflineDashRust.parse(manifest)) {
+        is OfflineDashRust.ParseResult.Parsed -> res.plan
+        is OfflineDashRust.ParseResult.Refused -> error(res.message)
+        null -> parseKotlin(manifest)
+    }
+
+    internal fun parseKotlin(manifest: String): Plan {
         if (Regex("<ContentProtection", RegexOption.IGNORE_CASE).containsMatchIn(manifest)) {
             error("Encrypted DASH cannot be saved")
         }
@@ -231,7 +237,10 @@ internal object OfflineDash {
     private fun String.isLossless() = startsWith("flac") || startsWith("alac")
 
     /** The playlist Media3 will read back, pointing at the files just written. */
-    internal fun playlist(plan: Plan): String = buildString {
+    internal fun playlist(plan: Plan): String =
+        OfflineDashRust.playlist(plan.seconds) ?: playlistKotlin(plan)
+
+    internal fun playlistKotlin(plan: Plan): String = buildString {
         appendLine("#EXTM3U")
         appendLine("#EXT-X-VERSION:7")
         appendLine("#EXT-X-PLAYLIST-TYPE:VOD")

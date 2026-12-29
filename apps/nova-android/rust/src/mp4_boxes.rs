@@ -6,6 +6,7 @@ pub(crate) struct BoxRef {
     pub offset: usize,
     pub header_len: usize,
     pub size: usize,
+    pub raw_size32: u32,
     pub kind: [u8; 4],
 }
 
@@ -91,6 +92,7 @@ pub(crate) fn boxes(bytes: &[u8], start: usize, end: usize) -> Vec<BoxRef> {
             offset: pos,
             header_len,
             size,
+            raw_size32: size_u32,
             kind: [kind_slice[0], kind_slice[1], kind_slice[2], kind_slice[3]],
         });
         pos = box_end;
@@ -111,6 +113,8 @@ pub(crate) fn flags(bytes: &[u8], b: BoxRef) -> Option<u32> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Sample {
+    pub offset: usize,
+    pub size: usize,
     pub duration: u32,
 }
 
@@ -211,8 +215,14 @@ pub(crate) fn samples(
                 if size == 0 || cursor < 0 || end > bytes.len() as i64 {
                     return None;
                 }
+                let sample_offset = usize::try_from(cursor).ok()?;
+                let sample_size = usize::try_from(size).ok()?;
                 out.try_reserve(1).ok()?;
-                out.push(Sample { duration });
+                out.push(Sample {
+                    offset: sample_offset,
+                    size: sample_size,
+                    duration,
+                });
                 cursor = end;
             }
         }

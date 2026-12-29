@@ -54,6 +54,18 @@ object Mp4Tagger {
         coverIsPng: Boolean,
         /** The A2 form, kept beside [lyrics] rather than instead of it — see [freeformItem]. */
         wordLyrics: String? = null,
+    ): ByteArray = Mp4TaggerRust.tag(bytes, title, artist, album, lyrics, cover, coverIsPng, wordLyrics)
+        ?: tagKotlin(bytes, title, artist, album, lyrics, cover, coverIsPng, wordLyrics)
+
+    internal fun tagKotlin(
+        bytes: ByteArray,
+        title: String,
+        artist: String,
+        album: String?,
+        lyrics: String?,
+        cover: ByteArray?,
+        coverIsPng: Boolean,
+        wordLyrics: String? = null,
     ): ByteArray {
         val items = mutableListOf<ByteArray>()
         // © is iTunes's own "copyright" prefix for the four text atoms

@@ -116,6 +116,30 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred: `Medium_Phone` instrumentation deferred because headless `emulator-5554` reported `adb: device unauthorized` (not bypassed or wiped; to be verified with the full side-by-side UI/feature pass once authorized). Existing tagger/sidx parity tests only pass buffers `< 8192` B; `> 8 KiB` multi-chunk `read_jbytes`/`write_jbytes` tests are queued in Batch 5b. No physical ARM hardware run yet.
 - Next: Android Studio Flatpak `cargo` fallback, then Batch 5b (`Mp4Tagger`, `OfflineDash`, `ManifestFile`).
 
+### Sixth verified batch (Batch 5b) & Android Studio Flatpak fix
+
+- Android Studio Flatpak (`2026.2.3.7`) readiness (`e22ee61`): gitignored `local.properties`, scoped `init.d/nova-offline-deps.gradle`, Flatpak `data/gradle/gradle.properties` (Temurin 21), and `CARGO_HOME`/`~/.cargo/bin` fallback in `apps/nova-android/build.gradle.kts` (`rustHost`) and `apps/nova-android/rust/build-android.sh`. Verified headless Flatpak build (`cargo_on_path=NO`, no `--init-script`): `BUILD SUCCESSFUL in 35s` (`:app:buildRustAndroid`, CMake 3 ABIs, `:rustHost`, `:shared:jvmTest`, `:app:assembleDevDebug`).
+- Ported pure MP4 tagging, MPEG-DASH parsing/playlist formatting, and manifest assembly helpers with zero new Cargo crates, `unsafe=0`, zero non-test `.unwrap()`/`.expect()`/`panic!`/`unimplemented!`/`todo!`, `catch_unwind` + `exception_check`/`exception_clear` on every JNI entry point, `usize::try_from` + checked arithmetic before `try_reserve_exact`, and 8 KiB chunked JNI transfers:
+  - `mp4_boxes` ext: `rust/src/mp4_boxes.rs` (`BoxRef.raw_size32`, `Sample.{offset,size}`).
+  - `mp4_tagger`: `rust/src/mp4_tagger.rs`, `Mp4TaggerRust.kt`, `Mp4Tagger.kt`, `Mp4TaggerRustParityTest.kt` (patch-list `[1]` protocol avoiding `mdat` copy-back; `[0]` preserves `===` original `ByteArray` ref; ISO-8859-1 `0xA9` atoms, `raw_size32==0`, 16B extended `moov`, PNG/JPEG cover, freeform `NOVA_LYRICS`, signed-`Long` high-bit `co64`, negative `stco` count).
+  - `offline_dash`: `rust/src/offline_dash.rs`, `OfflineDashRust.kt`, `OfflineDash.kt`, `OfflineDashRustParityTest.kt` (pure-std XML scanner, exact case-sensitivity rules, `&amp;` unescaped last, 9 verbatim refusal codes via `[0][errCode]`, hostile `r` guard `MAX_SEGMENTS=1_000_000`, shortest-decimal `HALF_UP` `%.3f` matching JVM `java.util.Formatter` incl. `1.0005 -> 1.001` and `0.0625 -> 0.063`).
+  - `manifest_file`: `rust/src/manifest_file.rs`, `ManifestFileRust.kt`, `ManifestFile.kt`, `ManifestFileRustParityTest.kt` (UTF-16 `hlsSegments` with 4 verbatim error codes, `flacInit` with 7 error codes incl. exact FourCC, `flacSegmentSamples`, `flacFinalizeHeader` with signed `i64` `wrapping_mul` + div, `m4aSegmentRanges`; `ManifestFileRustParityTest` returns early in `reference` mode while failing hard in `required` mode).
+  - Android instrumentation: `RustParityTest.kt` adds `mp4Tagger`, `offlineDash`, and `manifestFile` asserting `NovaRust.wasUsed(...)`.
+  - Multi-chunk `> 8192` B partial-final-chunk coverage across all 3 parity suites (`mdat=19_003` + `cover=9_517`, `1_157` doubles + `9_013` B padding, `> 4096` UTF-16 chars + `9_517` B segment).
+- Verified results (independent verifier passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`46 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 190 suites, `1695` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - JVM Kotlin-reference (`-PnovaReference=true`): 190 suites, `1695` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - Native `.so` checks (NDK `28.2.13676358`, `app-dev-universal-debug.apk`): 22 `Java_*` symbols exported (`T`, identical across all 3 ABIs) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a` (515,424 B), `armeabi-v7a` (361,760 B), and `x86_64` (570,600 B).
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `f0af62380d69fb4f6af9d1e8dd27e9a2a7c7267c335454a167848005bfd45081` (159,950,529 B)
+  - `app-dev-arm64-v8a-debug.apk`: `69fc052875c4efa8ac493e266f7a8ad109af16b38b876f601f5d654096d906bd` (103,532,249 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `0f585e5f5e95c621a357c734e3bb0e5b3c98c12deb0ac4c0b3e9408dab0dccc5` (97,365,683 B)
+  - `app-dev-x86_64-debug.apk`: `209bf3ab7d0df4137c3299406172709c16dc6932ffc7cfcd728f2d872b2cec14` (106,683,962 B)
+  - `app-dev-debug-androidTest.apk`: `23bbf7776c31aa3cc26dd6f0188a95189ffa72824afaccf48564f36dced07c72` (589,153 B)
+- Caveats / deferred: `Medium_Phone` instrumentation deferred (`adb: device unauthorized` headless; awaiting visible authorization for combined `RustParityTest` + full side-by-side feature comparison vs `Nova-v1.10.1-universal.apk`). No physical ARM hardware run yet.
+- Next: Batch 6a+6c (`TransitionPolicy.kt`, `EqualizerCurve.kt`), then Batch 3b / 6b / 6d / 4a / 4b.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

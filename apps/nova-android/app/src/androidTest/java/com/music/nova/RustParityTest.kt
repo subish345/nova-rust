@@ -13,7 +13,10 @@ import com.music.nova.data.model.Song
 import com.music.nova.data.model.VersionTimeMap
 import com.music.nova.data.model.playlistMoves
 import com.music.nova.download.FlacTagger
+import com.music.nova.download.ManifestFile
 import com.music.nova.download.Mp4Sidx
+import com.music.nova.download.Mp4Tagger
+import com.music.nova.download.OfflineDash
 import com.music.nova.download.WebmTagger
 import com.music.nova.playback.QueueWindow
 import java.io.ByteArrayOutputStream
@@ -158,5 +161,33 @@ class RustParityTest {
         val output = WebmTagger.tag(input, "T", "A", null, "[00:01.00]Hi", byteArrayOf(4, 5), "image/png")
         assertTrue(output.size > input.size)
         assertTrue(NovaRust.wasUsed("webm_tagger"))
+    }
+
+    @Test fun mp4Tagger() {
+        fun u32(v: Int) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
+        fun box(type: String, payload: ByteArray) = u32(8 + payload.size) + type.toByteArray(Charsets.ISO_8859_1) + payload
+        val stco = box("stco", ByteArray(4) + u32(1) + u32(64))
+        val moov = box("moov", box("trak", box("mdia", box("minf", box("stbl", stco)))))
+        val input = box("ftyp", ByteArray(8)) + moov + box("mdat", ByteArray(16))
+        val output = Mp4Tagger.tag(input, "T", "A", "Alb", "[00:01.00]Hi", byteArrayOf(1, 2), false)
+        assertTrue(output.size > input.size)
+        assertTrue(Mp4Tagger.tag(input, "", "", null, null, null, false) === input)
+        assertTrue(NovaRust.wasUsed("mp4_tagger"))
+    }
+
+    @Test fun offlineDash() {
+        val mpd = """<MPD mediaPresentationDuration="PT8S"><Period><SegmentTemplate initialization="https://h/0.mp4?a=1&amp;b=2" media="https://h/${'$'}Number${'$'}.mp4" duration="4" timescale="1"/></Period></MPD>"""
+        val plan = OfflineDash.parse(mpd)
+        assertEquals(2, plan.media.size)
+        assertEquals("https://h/0.mp4?a=1&b=2", plan.initialization)
+        assertTrue(OfflineDash.playlist(plan).contains("#EXTINF:4.000,"))
+        assertTrue(NovaRust.wasUsed("offline_dash"))
+    }
+
+    @Test fun manifestFile() {
+        val (init, media) = ManifestFile.hlsSegments("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg-1.m4s\nseg-2.m4s\n")
+        assertEquals("init.mp4", init)
+        assertEquals(listOf("seg-1.m4s", "seg-2.m4s"), media)
+        assertTrue(NovaRust.wasUsed("manifest_file"))
     }
 }

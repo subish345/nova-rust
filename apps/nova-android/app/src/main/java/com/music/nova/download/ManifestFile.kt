@@ -96,8 +96,11 @@ internal object ManifestFile {
             "m4a" -> {
                 sink.write(init)
                 media.forEach { segment ->
-                    boxes(segment).filter { it.type != "styp" && it.type != "sidx" }.forEach {
-                        sink.write(segment, it.offset, it.size)
+                    val ranges = ManifestFileRust.m4aSegmentRanges(segment)
+                    if (ranges != null) {
+                        ranges.forEach { sink.write(segment, it.offset, it.size) }
+                    } else {
+                        m4aSegmentRangesKotlin(segment).forEach { sink.write(segment, it.offset, it.size) }
                     }
                 }
             }
@@ -105,8 +108,19 @@ internal object ManifestFile {
         }
     }
 
+    internal fun m4aSegmentRangesKotlin(segment: ByteArray): List<ManifestFileRust.SampleRange> =
+        boxes(segment).filter { it.type != "styp" && it.type != "sidx" }
+            .map { ManifestFileRust.SampleRange(it.offset, it.size) }
+
     /** The init segment and media segments of an HLS media playlist, refusing what [OfflineHls] refuses. */
-    internal fun hlsSegments(playlist: String): Pair<String, List<String>> {
+    internal fun hlsSegments(playlist: String): Pair<String, List<String>> =
+        when (val res = ManifestFileRust.hlsSegments(playlist)) {
+            is ManifestFileRust.HlsResult.Parsed -> res.init to res.media
+            is ManifestFileRust.HlsResult.Refused -> error(res.message)
+            null -> hlsSegmentsKotlin(playlist)
+        }
+
+    internal fun hlsSegmentsKotlin(playlist: String): Pair<String, List<String>> {
         if (!playlist.startsWith("#EXTM3U")) error("Invalid HLS playlist")
         if (playlist.contains("#EXT-X-KEY:") && !playlist.contains("METHOD=NONE")) {
             error("Encrypted HLS cannot be saved")
@@ -127,6 +141,50 @@ internal object ManifestFile {
      * large to hold in memory while waiting for it.
      */
     private fun writeFlac(cacheDir: File, init: ByteArray, media: Sequence<ByteArray>, sink: OutputStream) {
+        val parsedInit = when (val res = ManifestFileRust.flacInit(init)) {
+            is ManifestFileRust.FlacInitResult.Parsed -> res.init
+            is ManifestFileRust.FlacInitResult.Refused -> error(res.message)
+            null -> flacInitKotlin(init)
+        }
+        val trackId = parsedInit.trackId
+        val timescale = parsedInit.timescale
+        val trexDuration = parsedInit.trexDuration
+        val trexSize = parsedInit.trexSize
+        val blocks = parsedInit.blocks
+
+        val frames = File.createTempFile("manifest-", ".flac", cacheDir)
+        try {
+            var ticks = 0L
+            frames.outputStream().buffered().use { out ->
+                media.forEach { segment ->
+                    when (val res = ManifestFileRust.flacSegmentSamples(segment, trackId, trexDuration, trexSize)) {
+                        is ManifestFileRust.SamplesResult.Parsed -> {
+                            res.ranges.forEach { out.write(segment, it.offset, it.size) }
+                            ticks += res.ticks
+                        }
+                        ManifestFileRust.SamplesResult.Unreadable -> error("Unreadable FLAC fragment")
+                        null -> {
+                            val (segTicks, ranges) = flacSegmentSamplesKotlin(segment, trackId, trexDuration, trexSize)
+                                ?: error("Unreadable FLAC fragment")
+                            ranges.forEach { out.write(segment, it.offset, it.size) }
+                            ticks += segTicks
+                        }
+                    }
+                }
+            }
+            val header = when (val res = ManifestFileRust.flacFinalizeHeader(blocks, timescale, ticks)) {
+                is ManifestFileRust.HeaderResult.Ready -> res.bytes
+                is ManifestFileRust.HeaderResult.Refused -> error(res.message)
+                null -> flacFinalizeHeaderKotlin(blocks, timescale, ticks)
+            }
+            sink.write(header)
+            frames.inputStream().use { it.copyTo(sink) }
+        } finally {
+            frames.delete()
+        }
+    }
+
+    internal fun flacInitKotlin(init: ByteArray): ManifestFileRust.FlacInit {
         val trak = find(init, "moov", "trak") ?: error("Not an MP4 initialisation segment")
         val trackId = readU32(init, (child(init, trak, "tkhd") ?: error("No track header")).let {
             it.content + if (init[it.content].toInt() == 1) 20 else 12
@@ -144,41 +202,49 @@ internal object ManifestFile {
         val trex = find(init, "moov", "mvex", "trex")
         val trexDuration = trex?.let { readU32(init, it.content + 12) } ?: 0L
         val trexSize = trex?.let { readU32(init, it.content + 16) } ?: 0L
+        return ManifestFileRust.FlacInit(trackId, timescale, trexDuration, trexSize, blocks)
+    }
 
-        val frames = File.createTempFile("manifest-", ".flac", cacheDir)
-        try {
-            var ticks = 0L
-            frames.outputStream().buffered().use { out ->
-                media.forEach { segment ->
-                    boxes(segment).filter { it.type == "moof" }.forEach { moof ->
-                        val samples = Mp4Boxes.samples(segment, moof, trackId, trexDuration, trexSize)
-                            ?: error("Unreadable FLAC fragment")
-                        samples.forEach {
-                            out.write(segment, it.offset, it.size)
-                            ticks += it.duration
-                        }
-                    }
-                }
+    internal fun flacSegmentSamplesKotlin(
+        segment: ByteArray,
+        trackId: Long,
+        trexDuration: Long,
+        trexSize: Long,
+    ): Pair<Long, List<ManifestFileRust.SampleRange>>? {
+        var ticks = 0L
+        val ranges = mutableListOf<ManifestFileRust.SampleRange>()
+        boxes(segment).filter { it.type == "moof" }.forEach { moof ->
+            val samples = Mp4Boxes.samples(segment, moof, trackId, trexDuration, trexSize) ?: return null
+            samples.forEach {
+                ranges += ManifestFileRust.SampleRange(it.offset, it.size)
+                ticks += it.duration
             }
-            if (ticks <= 0) error("Manifest held no audio")
-
-            val info = blocks.first().second
-            val rate = ((info[10].toLong() and 0xFF) shl 12) or ((info[11].toLong() and 0xFF) shl 4) or
-                ((info[12].toLong() and 0xFF) shr 4)
-            val totalSamples = if (timescale > 0 && rate > 0) ticks * rate / timescale else ticks
-            info[13] = ((info[13].toInt() and 0xF0) or ((totalSamples shr 32).toInt() and 0x0F)).toByte()
-            for (i in 0 until 4) info[14 + i] = (totalSamples shr (8 * (3 - i))).toByte()
-
-            sink.write("fLaC".toByteArray(Charsets.ISO_8859_1))
-            blocks.forEachIndexed { i, (type, body) ->
-                val last = if (i == blocks.lastIndex) 0x80 else 0
-                sink.write(byteArrayOf((last or type).toByte(), (body.size shr 16).toByte(), (body.size shr 8).toByte(), body.size.toByte()))
-                sink.write(body)
-            }
-            frames.inputStream().use { it.copyTo(sink) }
-        } finally {
-            frames.delete()
         }
+        return ticks to ranges
+    }
+
+    internal fun flacFinalizeHeaderKotlin(
+        blocks: List<Pair<Int, ByteArray>>,
+        timescale: Long,
+        ticks: Long,
+    ): ByteArray {
+        if (ticks <= 0) error("Manifest held no audio")
+        val copies = blocks.map { (type, body) -> type to body.copyOf() }
+        val info = copies.first().second
+        val rate = ((info[10].toLong() and 0xFF) shl 12) or ((info[11].toLong() and 0xFF) shl 4) or
+            ((info[12].toLong() and 0xFF) shr 4)
+        val totalSamples = if (timescale > 0 && rate > 0) ticks * rate / timescale else ticks
+        info[13] = ((info[13].toInt() and 0xF0) or ((totalSamples shr 32).toInt() and 0x0F)).toByte()
+        for (i in 0 until 4) info[14 + i] = (totalSamples shr (8 * (3 - i))).toByte()
+
+        val out = java.io.ByteArrayOutputStream()
+        out.write("fLaC".toByteArray(Charsets.ISO_8859_1))
+        copies.forEachIndexed { i, (type, body) ->
+            val last = if (i == copies.lastIndex) 0x80 else 0
+            out.write(byteArrayOf((last or type).toByte(), (body.size shr 16).toByte(), (body.size shr 8).toByte(), body.size.toByte()))
+            out.write(body)
+        }
+        return out.toByteArray()
     }
 
     /** `dfLa`'s payload as (type, body) pairs, STREAMINFO first as FLAC requires. */
