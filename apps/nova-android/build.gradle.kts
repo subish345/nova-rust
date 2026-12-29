@@ -74,9 +74,21 @@ plugins {
 val kotlinReference = providers.gradleProperty("novaReference").map { it.toBooleanStrict() }.orElse(false)
 val rustHostLibrary = file("rust/target/debug/" + System.mapLibraryName("nova_core"))
 val rustHost by tasks.registering(Exec::class) {
+    val pathEnv = providers.environmentVariable("PATH").orNull.orEmpty()
+    val pathEntries = pathEnv.split(java.io.File.pathSeparator).filter { it.isNotEmpty() }
+    val cargoBin = sequenceOf(
+        providers.environmentVariable("CARGO").orNull,
+        pathEntries.map { java.io.File(it, "cargo").path }
+            .firstOrNull { java.io.File(it).canExecute() },
+        providers.environmentVariable("CARGO_HOME").orNull?.let { "$it/bin/cargo" },
+        java.io.File(System.getProperty("user.home"), ".cargo/bin/cargo").path,
+    ).filterNotNull().firstOrNull { java.io.File(it).canExecute() } ?: "cargo"
     workingDir("rust")
     environment("CARGO_TARGET_DIR", file("rust/target").absolutePath)
-    commandLine("cargo", "build", "--locked")
+    java.io.File(cargoBin).parent?.takeIf { dir -> dir !in pathEntries }?.let { dir ->
+        environment("PATH", if (pathEnv.isEmpty()) dir else "$dir${java.io.File.pathSeparator}$pathEnv")
+    }
+    commandLine(cargoBin, "build", "--locked")
     inputs.files(fileTree("rust/src"), file("rust/Cargo.toml"), file("rust/Cargo.lock"))
     outputs.file(rustHostLibrary)
 }

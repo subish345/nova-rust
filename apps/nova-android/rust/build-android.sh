@@ -11,6 +11,8 @@ esac
 bin="$ndk/toolchains/llvm/prebuilt/$host/bin"
 out="$1"
 export CARGO_TARGET_DIR="$PWD/target"
+export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"
+command -v cargo >/dev/null || { echo "Missing cargo; install Rust or add \$HOME/.cargo/bin to PATH" >&2; exit 1; }
 for target in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
     case "$target" in
         aarch64-linux-android) abi=arm64-v8a; clang="$target" ;;
