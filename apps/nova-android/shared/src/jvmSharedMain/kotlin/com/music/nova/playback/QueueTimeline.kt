@@ -146,6 +146,16 @@ object QueueTimeline {
         currentIndex: Int,
         isNext: Boolean,
     ): Int {
+        val tiers = IntArray(timeline.size) { timeline[it].queueTier.ordinal }
+        return QueueTimelineRust.findUserQueueInsertionIndex(tiers, currentIndex, isNext)
+            ?: findUserQueueInsertionIndexKotlin(timeline, currentIndex, isNext)
+    }
+
+    internal fun findUserQueueInsertionIndexKotlin(
+        timeline: List<Song>,
+        currentIndex: Int,
+        isNext: Boolean,
+    ): Int {
         if (timeline.isEmpty()) return 0
         val start = (currentIndex + 1).coerceIn(0, timeline.size)
         if (isNext) return start
@@ -169,6 +179,14 @@ object QueueTimeline {
      *    preserved behind it; old context and bypassed autoplay are dropped.
      */
     fun computeJumpOrder(
+        tiers: List<QueueTier>,
+        currentIndex: Int,
+        targetIndex: Int,
+    ): JumpOrderPlan? =
+        QueueTimelineRust.computeJumpOrder(tiers, currentIndex, targetIndex)?.getOrNull()
+            ?: computeJumpOrderKotlin(tiers, currentIndex, targetIndex)
+
+    internal fun computeJumpOrderKotlin(
         tiers: List<QueueTier>,
         currentIndex: Int,
         targetIndex: Int,
@@ -258,13 +276,21 @@ object QueueTimeline {
 
     /** Indices of the upcoming USER_QUEUE rows — what "Clear" removes. Context and AutoPlay stay. */
     fun upcomingUserQueueIndices(tiers: List<QueueTier>, currentIndex: Int): List<Int> =
+        QueueTimelineRust.upcomingUserQueueIndices(tiers, currentIndex)
+            ?: upcomingUserQueueIndicesKotlin(tiers, currentIndex)
+
+    internal fun upcomingUserQueueIndicesKotlin(tiers: List<QueueTier>, currentIndex: Int): List<Int> =
         ((currentIndex + 1).coerceAtLeast(0) until tiers.size).filter { tiers[it] == QueueTier.USER_QUEUE }
 
     /**
      * Indices of played USER_QUEUE rows to prune once playback has moved into CONTEXT, so repeat-all
      * only cycles the context. Empty while a hand-queued track (or AutoPlay) is the one playing.
      */
-    fun playedUserQueueIndices(tiers: List<QueueTier>, currentIndex: Int): List<Int> {
+    fun playedUserQueueIndices(tiers: List<QueueTier>, currentIndex: Int): List<Int> =
+        QueueTimelineRust.playedUserQueueIndices(tiers, currentIndex)
+            ?: playedUserQueueIndicesKotlin(tiers, currentIndex)
+
+    internal fun playedUserQueueIndicesKotlin(tiers: List<QueueTier>, currentIndex: Int): List<Int> {
         if (currentIndex !in tiers.indices || currentIndex == 0) return emptyList()
         if (tiers[currentIndex] != QueueTier.CONTEXT) return emptyList()
         return (0 until currentIndex).filter { tiers[it] == QueueTier.USER_QUEUE }
@@ -302,6 +328,10 @@ object QueueTimeline {
      * context, then AutoPlay — keeping the order [restored] gave them within each.
      */
     fun sectionedOrder(restored: List<Int>, upcoming: List<QueueTier>): List<Int> =
+        QueueTimelineRust.sectionedOrder(restored, upcoming)
+            ?: sectionedOrderKotlin(restored, upcoming)
+
+    internal fun sectionedOrderKotlin(restored: List<Int>, upcoming: List<QueueTier>): List<Int> =
         restored.filter { upcoming[it] == QueueTier.USER_QUEUE } +
             restored.filter { upcoming[it] == QueueTier.CONTEXT } +
             restored.filter { upcoming[it] == QueueTier.AUTOPLAY }
@@ -310,7 +340,11 @@ object QueueTimeline {
      * Never returns a section's unchanged order when at least two tracks can move: an identity
      * shuffle is common in short queues and reads exactly like the tap was ignored.
      */
-    fun avoidIdentityShuffle(original: List<Int>, shuffled: List<Int>): List<Int> {
+    fun avoidIdentityShuffle(original: List<Int>, shuffled: List<Int>): List<Int> =
+        QueueTimelineRust.avoidIdentityShuffle(original, shuffled)
+            ?: avoidIdentityShuffleKotlin(original, shuffled)
+
+    internal fun avoidIdentityShuffleKotlin(original: List<Int>, shuffled: List<Int>): List<Int> {
         if (original.size <= 1 || shuffled != original) return shuffled
         return shuffled.drop(1) + shuffled.first()
     }

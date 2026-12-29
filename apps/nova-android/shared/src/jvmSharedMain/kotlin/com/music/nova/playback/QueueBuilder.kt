@@ -128,6 +128,21 @@ object QueueBuilder {
         tracks: List<Song>,
         analyses: (String) -> com.music.nova.playback.smart.TrackAnalysis?,
         limit: Int = tracks.size,
+    ): List<Song> = QueueBuilderRust.orderForSmoothMix(
+        anchor = anchor,
+        tracks = tracks,
+        analyses = analyses,
+        limit = limit,
+        leadArtistOf = { artistSet(it.artist).minOrNull() },
+        meanEnergyOf = ::meanEnergy,
+        camelotOf = ::parseCamelot,
+    ) ?: orderForSmoothMixKotlin(anchor, tracks, analyses, limit)
+
+    internal fun orderForSmoothMixKotlin(
+        anchor: Song?,
+        tracks: List<Song>,
+        analyses: (String) -> com.music.nova.playback.smart.TrackAnalysis?,
+        limit: Int = tracks.size,
     ): List<Song> {
         if (tracks.size <= 1 || limit <= 0) return tracks.take(limit.coerceAtLeast(0))
         val pool = tracks.toMutableList()

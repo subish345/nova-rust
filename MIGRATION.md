@@ -202,6 +202,28 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred / non-blocking notes (#74): emulator `Medium_Phone` instrumentation deferred (no authorized device/emulator running); `LoopMix.plan` drops `result.clock` and `LoopMix.Clock` calls `nativeBuildClock` once per plan setup (still zero per-tick JNI, identical `ClockData`); `LoopMixRust.kt:55-56` relies on trusted Rust `count` before `ArrayList(count)` (same note as Batch 3b).
 - Next remaining batches: `4a+4b` (`QueueTimeline`, `QueueBuilder.orderForSmoothMix`), `6d` (`transition_planner`), plus optional `3c`.
 
+### Tenth verified batch (Batch 4a+4b)
+
+- Ported `QueueTimeline.kt` index planners (`queue_timeline`) and `QueueBuilder.orderForSmoothMix` (`queue_builder`) offline across 10 files (4 modified, 6 new) with zero new Cargo crates, `unsafe = 0`, zero non-test `.unwrap()`/`.expect()`/`panic!`/`unimplemented!`/`todo!` across all 25 `rust/src/*.rs`, all **46 `extern "system"` fns** wrapped in `catch_unwind` + `exception_check`/`exception_clear`, 8 KiB chunked `read_jints`/`finish_ints`, and `*Kotlin` fallbacks preserved:
+  - `rust/src/lib.rs` (`mod queue_builder; mod queue_timeline;`).
+  - `queue_timeline`: `rust/src/queue_timeline.rs`, `shared/src/jvmSharedMain/kotlin/com/music/nova/playback/QueueTimelineRust.kt`, `QueueTimeline.kt`, `QueueTimelineRustParityTest.kt` (6 JNI exports: `nativeFindUserQueueInsertionIndex`, `nativeComputeJumpOrder` [`[0]` non-null on OOB], `nativeUpcomingUserQueueIndices`, `nativePlayedUserQueueIndices`, `nativeSectionedOrder`, `nativeAvoidIdentityShuffle`; wrapping `currentIndex + 1`; unseeded `.shuffled()` and Song wrappers stay in Kotlin).
+  - `queue_builder`: `rust/src/queue_builder.rs`, `shared/src/jvmSharedMain/kotlin/com/music/nova/playback/QueueBuilderRust.kt`, `QueueBuilder.kt`, `QueueBuilderRustParityTest.kt` (`nativeOrderForSmoothMix`; reuses `transition_policy::{align_tempo_octave, stretch_reachable, kotlin_max, read_jdoubles}`, `flac_tagger::read_jbytes`, `syllable_runs::read_jints`, `queue_timeline::finish_ints`; Kotlin pre-normalizes artist/album IDs, Camelot keys, and `meanEnergy` incl. negative/level-window fallback; strict `>` with `-Inf` init, current `pool` index `-0.03` penalty, `out_bpm > 0 && in_bpm > 0`; `extend`/`isSameRecording`/`normalisedTitle`/`artistSet` stay in Kotlin).
+  - Android instrumentation: `RustParityTest.kt` adds `queueTimeline()` and `queueBuilder()`.
+- Verified results (independent verifier #81 passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`73 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 199 suites, `1718` tests, `0` failures/errors, `1` skipped (`GeniusTest`) — `shared:jvmTest` 48/235 (`QueueTimelineRustParityTest` 2/2, `QueueBuilderRustParityTest` 2/2), `sharedUi:jvmTest` 16/114, `app:testDevDebugUnitTest` 135/1369.
+  - JVM Kotlin-reference (`-PnovaReference=true`): identical (48/235, 16/114, 135/1369, total `1718`, `0` fail/err, `1` skipped `GeniusTest`).
+  - Native `.so` checks (`app-dev-universal-debug.apk`): **46** identical `Java_*` symbols exported (`T`: 39 + 7 new) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `079736c618bac2e8d8cca4bd45843da3d1147f7b3602458c244abbcef4b69c33` (161,546,153 B)
+  - `app-dev-arm64-v8a-debug.apk`: `386010ed87c8e3a65ad165260ed94fc3e707c59fde15cfaf6f29186a43b96a28` (104,444,721 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `328298e700b205863fc2415f0c0423772d0897583a6734ec2c8b927f38109c36` (98,251,515 B)
+  - `app-dev-x86_64-debug.apk`: `b91360a5adaa1ff50bc408913a1df7b411bc83e87815a431adbc4120e5d47bd3` (107,624,226 B)
+  - `app-dev-debug-androidTest.apk`: `7c1e406de9639c7663db6193e6b04d10e5e3f490e80dbc97491107c8042bcf02` (594,012 B)
+- Pre-existing Kotlin bug noted (untouched to preserve original Nova behavior): `TransitionPolicy.kt:166-172` `alignTempoOctave` loops forever on `+Inf` BPM (`Inf / 2.0 == Inf > 1.5`); Rust `transition_policy.rs:116-123` already guards `!is_finite()`, verified under `nova.rust.mode == "required"`.
+- Caveats / deferred / non-blocking notes (#81): emulator `Medium_Phone` instrumentation deferred (no authorized device/emulator running); `QueueTimeline.kt:186` uses `?.getOrNull() ?: computeJumpOrderKotlin(...)`, invoking `computeJumpOrderKotlin` redundantly on Rust's non-null `[0]` OOB sentinel (both return `null`, `wasUsed("queue_timeline")` already true).
+- Next remaining batch: `6d` (`transition_planner`), plus optional `3c`.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

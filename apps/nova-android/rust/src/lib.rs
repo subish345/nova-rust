@@ -18,6 +18,8 @@ mod mp4_tagger;
 mod offline_dash;
 mod playlist_order;
 mod queue;
+mod queue_builder;
+mod queue_timeline;
 mod ranking;
 mod syllable_runs;
 mod transition_policy;

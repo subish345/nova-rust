@@ -14,6 +14,7 @@ import com.music.nova.data.lyrics.toEnhancedLrc
 import com.music.nova.data.lyrics.toLrc
 import com.music.nova.data.lyrics.withBackgroundVocals
 import com.music.nova.data.model.PlaylistMove
+import com.music.nova.data.model.QueueTier
 import com.music.nova.data.model.Song
 import com.music.nova.data.model.VersionTimeMap
 import com.music.nova.data.model.playlistMoves
@@ -24,6 +25,8 @@ import com.music.nova.download.Mp4Tagger
 import com.music.nova.download.OfflineDash
 import com.music.nova.download.WebmTagger
 import com.music.nova.playback.EqualizerPreset
+import com.music.nova.playback.QueueBuilder
+import com.music.nova.playback.QueueTimeline
 import com.music.nova.playback.QueueWindow
 import com.music.nova.playback.manualCurve
 import com.music.nova.playback.smart.CurveWindow
@@ -286,5 +289,31 @@ class RustParityTest {
         val clock = LoopMix.Clock(plan)
         assertEquals(clock.beats + clock.settleBeats + 1, clock.beatTimes.size)
         assertTrue(NovaRust.wasUsed("loop_mix"))
+    }
+
+    @Test fun queueTimeline() {
+        val tiers = listOf(QueueTier.CONTEXT, QueueTier.USER_QUEUE, QueueTier.CONTEXT, QueueTier.AUTOPLAY)
+        val plan = requireNotNull(QueueTimeline.computeJumpOrder(tiers, 0, 2))
+        assertEquals(listOf(0, 2, 1, 3), plan.newOrderIndices)
+        assertEquals(listOf(1), QueueTimeline.upcomingUserQueueIndices(tiers, 0))
+        assertEquals(listOf(1, 0, 2, 3), QueueTimeline.sectionedOrder(listOf(3, 2, 1, 0), tiers))
+        assertEquals(listOf(1, 2, 0), QueueTimeline.avoidIdentityShuffle(listOf(0, 1, 2), listOf(0, 1, 2)))
+        assertTrue(NovaRust.wasUsed("queue_timeline"))
+    }
+
+    @Test fun queueBuilder() {
+        val anchor = Song("a", "Anchor", "Artist A", null, albumName = "Alb A")
+        val tracks = listOf(
+            Song("h", "Harsh", "Artist H", null, albumName = "Alb H"),
+            Song("s", "Smooth", "Artist S", null, albumName = "Alb S"),
+        )
+        val map = mapOf(
+            "a" to TrackAnalysis(trackId = "a", status = TrackAnalysis.STATUS_READY, bpm = 120.0, key = "C major", energyCurve = listOf(EnergySample(0.0, 0.5))),
+            "h" to TrackAnalysis(trackId = "h", status = TrackAnalysis.STATUS_READY, bpm = 172.0, key = "F# major", energyCurve = listOf(EnergySample(0.0, 0.95))),
+            "s" to TrackAnalysis(trackId = "s", status = TrackAnalysis.STATUS_READY, bpm = 122.0, key = "G major", energyCurve = listOf(EnergySample(0.0, 0.52))),
+        )
+        val ordered = QueueBuilder.orderForSmoothMix(anchor, tracks, map::get, 2)
+        assertEquals(listOf("s", "h"), ordered.map { it.videoId })
+        assertTrue(NovaRust.wasUsed("queue_builder"))
     }
 }
