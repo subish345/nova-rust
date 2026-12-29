@@ -22,6 +22,7 @@ mod queue_builder;
 mod queue_timeline;
 mod ranking;
 mod syllable_runs;
+mod transition_planner;
 mod transition_policy;
 mod version_map;
 mod webm_tagger;

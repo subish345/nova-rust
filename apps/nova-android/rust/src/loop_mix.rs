@@ -66,7 +66,7 @@ const REJECT_RAMP_TOO_STEEP: f64 = 6.0;
 /// half toward `+∞`, `0` on NaN, clamping to `i32::MIN..=i32::MAX`,
 /// ensuring `0.49999999999999994 -> 0`, `0.5 -> 1`, and `-1.5 -> -1`.
 #[inline]
-fn kotlin_round_to_int(x: f64) -> i32 {
+pub(crate) fn kotlin_round_to_int(x: f64) -> i32 {
     if x.is_nan() {
         return 0;
     }

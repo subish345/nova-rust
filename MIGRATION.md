@@ -224,6 +224,26 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred / non-blocking notes (#81): emulator `Medium_Phone` instrumentation deferred (no authorized device/emulator running); `QueueTimeline.kt:186` uses `?.getOrNull() ?: computeJumpOrderKotlin(...)`, invoking `computeJumpOrderKotlin` redundantly on Rust's non-null `[0]` OOB sentinel (both return `null`, `wasUsed("queue_timeline")` already true).
 - Next remaining batch: `6d` (`transition_planner`), plus optional `3c`.
 
+### Eleventh verified batch (Batch 6d)
+
+- Ported `TransitionPlanner.kt` (`transition_planner`) offline across 8 files (4 modified, 4 new) with zero new Cargo crates, AGPLv3 sec. 13 license header preserved (`Copyright (C) 2026 SFG545` + `Copyright (C) 2026 Kushagra Singh` / Orchard), `unsafe = 0`, zero non-test `.unwrap()`/`.expect()`/`panic!`/`unimplemented!`/`todo!` across all **26** `rust/src/*.rs`, all **49 `extern "system"` fns** wrapped in `catch_unwind` + `exception_check`/`exception_clear`, and `*Kotlin` fallbacks preserved:
+  - `rust/src/lib.rs` (`mod transition_planner;`), `rust/src/loop_mix.rs` (`pub(crate) fn kotlin_round_to_int` visibility only), `rust/src/transition_planner.rs` (3 JNI exports: `nativeIsSpokenOrLive`, `nativePlanWsola`, `nativePlanTransition`; zero strings over plan JNI; reuses `transition_policy` helpers/consts, `loop_mix::kotlin_round_to_int`, `syllable_runs::read_jchars`, `queue_timeline::finish_ints`; hand-rolled ASCII `SPOKEN_TEXT`/`LIVE_TEXT` with `-`/`–`/`—`; `whole_bars` IEEE `round_ties_even` + `1e-6` epsilons vs `round_rate`/adaptive `kotlin_round_to_int`; `bass_swap_fraction_for` `1e-9` epsilons + tie-breaks; strict `MIN_INCOMING_RATE..=MAX_INCOMING_RATE` in `phrase_switch` & `adaptive_overlap`; `mean_energy` `>= 0`; `incoming_start_point` first non-null vs `audible_start_of` min; `outgoing_playback_rate = 1.0`; `clamp_to_mix_window`; exact guard order `albumSequential && sameAlbum && !hasInteriorMixOut` -> `spoken_or_live` -> `< 45s`).
+  - `shared/src/{commonMain,jvmSharedMain}/kotlin/com/music/nova/playback/smart/TransitionPlannerRust.kt` (maps Unicode `♯`/`♭` `KEY_INDEX` and mode IDs; `REASON_BEAT_CONFIDENCE = 1 shl 2`, `REASON_TEMPO_DISTANCE = 1 shl 3`), `TransitionPlanner.kt` (retains `isSpokenOrLiveKotlin`/`planWsolaTransitionKotlin`/`planTransitionKotlin`, `CrossfadeMode`, `TransitionTrackInfo`, `TransitionStyle`, `FilterTransitionVariant`, `TransitionPlan` [`fadeMs`], `sameAlbum`, `analysisReadyForTrack`, `latestIncomingCue`, `echoTailSeconds`, and reason/policyReasons formatting; zero UI/`CrossfadeController` drift), `TransitionPlannerRustParityTest.kt` (2 tests incl. Unicode dashes, `5000`-char multi-chunk, `C♯`/`D♭` keys, guard precedence, WSOLA/phraseBar 8&16/phraseSwitch/mixWindow/unmixable/plain-reroute/calm 2x/bass handoff/`600s` multi-chunk curves, `fadeMs`, `NovaRust.wasUsed("transition_planner")` under `required`).
+  - Android instrumentation: `RustParityTest.kt` adds `transitionPlanner()` (**23** `@Test` methods total covering all **49** `Java_*` symbols).
+- Verified results (independent verifier #85 passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`76 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 200 suites, `1720` tests, `0` failures/errors, `1` skipped (`GeniusTest`) — `shared:jvmTest` 49/237 (`TransitionPlannerRustParityTest` 2/2), `sharedUi:jvmTest` 16/114, `app:testDevDebugUnitTest` 135/1369.
+  - JVM Kotlin-reference (`-PnovaReference=true`): identical (49/237, 16/114, 135/1369, total `1720`, `0` fail/err, `1` skipped `GeniusTest`).
+  - Native `.so` checks (`app-dev-universal-debug.apk`): **49** identical `Java_*` symbols exported (`T`: 46 + 3 new) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `1b57c255695e5148ae5799b8fc004d76c239dbe60b1feb126cde3e9cbd6865ec` (161,666,873 B)
+  - `app-dev-arm64-v8a-debug.apk`: `41e5b32576827be725de3a5018725c7f627b7b3c3868c30cbc4ac2307f6a5647` (104,499,929 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `443c241f77cf7bf2ea54b83225e97786fd9fc8396f9fe36b79e111a65682cdf8` (98,303,267 B)
+  - `app-dev-x86_64-debug.apk`: `529768ba77a3ccc181f9f1bef43a53425243362c4a8a256c35fb08f1bf7d0e1b` (107,695,794 B)
+  - `app-dev-debug-androidTest.apk`: `64ccfc6f13feb4c0c95a3d624a3aaea1acbdbf7c09a0a1ef9711de3a027c2568` (594,544 B)
+- Caveats / deferred / non-blocking notes (#85): `contains_live_marker` Branch 2 Option A checks only 1 trailing line terminator (synthetic `"\n "` or `"\n\n"` edge); emulator `Medium_Phone` pass (`RustParityTest` 23 `@Test` methods covering all 49 `Java_*` symbols + full side-by-side Nova 1.10.1 vs NovaRust feature comparison) pending authorized `Medium_Phone`.
+- Optional future work: Batch `3c` (`local_groups`/`bucket_math`/numeric scoring).
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

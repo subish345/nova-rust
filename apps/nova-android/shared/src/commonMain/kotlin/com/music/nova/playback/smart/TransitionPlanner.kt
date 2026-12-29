@@ -119,7 +119,10 @@ private val LIVE_TEXT = Regex(
 )
 
 /** Whether [track] is spoken word or a live recording, which a transition leaves alone. */
-private fun isSpokenOrLive(track: TransitionTrackInfo?): Boolean {
+private fun isSpokenOrLive(track: TransitionTrackInfo?): Boolean =
+    TransitionPlannerRust.isSpokenOrLive(track) ?: isSpokenOrLiveKotlin(track)
+
+internal fun isSpokenOrLiveKotlin(track: TransitionTrackInfo?): Boolean {
     if (track == null) return false
     if (SPOKEN_TEXT.containsMatchIn(itemText(track))) return true
     // Not the artist: there is a band called Live.
@@ -914,6 +917,19 @@ fun planWsolaTransition(
     duration: Double = 0.0,
     nextDuration: Double = 0.0,
     advanced: Boolean = false,
+): WsolaPlanResult = TransitionPlannerRust.planWsolaTransition(
+    analysis = analysis,
+    nextAnalysis = nextAnalysis,
+    duration = duration,
+    nextDuration = nextDuration,
+) ?: planWsolaTransitionKotlin(analysis, nextAnalysis, duration, nextDuration, advanced)
+
+internal fun planWsolaTransitionKotlin(
+    analysis: TrackAnalysis,
+    nextAnalysis: TrackAnalysis,
+    duration: Double = 0.0,
+    nextDuration: Double = 0.0,
+    advanced: Boolean = false,
 ): WsolaPlanResult {
     val policy = assessTransitionTier(analysis, nextAnalysis, advanced)
     if (policy.tier != TransitionTier.BEATMATCHED) {
@@ -1406,6 +1422,63 @@ private fun analysisReadyForTrack(analysis: TrackAnalysis, track: TransitionTrac
  *   unchanged.
  */
 fun planTransition(
+    analysis: TrackAnalysis = TrackAnalysis(),
+    nextAnalysis: TrackAnalysis = TrackAnalysis(),
+    currentTrack: TransitionTrackInfo? = null,
+    nextTrack: TransitionTrackInfo? = null,
+    currentTime: Double = 0.0,
+    duration: Double = 0.0,
+    fadeSeconds: Double = 6.0,
+    minFadeSeconds: Double = 1.0,
+    mode: CrossfadeMode = CrossfadeMode.STANDARD,
+    albumSequential: Boolean = false,
+    advanced: Boolean = false,
+    phraseBars: Int = 0,
+    mixWindow: Boolean = false,
+): TransitionPlan {
+    val spoken = if (mode == CrossfadeMode.SMART &&
+        max(duration.orZero(), trackDurationSeconds(currentTrack)) >= 15.0
+    ) {
+        isSpokenOrLive(currentTrack) || isSpokenOrLive(nextTrack)
+    } else {
+        false
+    }
+    return TransitionPlannerRust.planTransition(
+        analysis = analysis,
+        nextAnalysis = nextAnalysis,
+        currentTrack = currentTrack,
+        nextTrack = nextTrack,
+        currentTime = currentTime,
+        duration = duration,
+        fadeSeconds = fadeSeconds,
+        minFadeSeconds = minFadeSeconds,
+        mode = mode,
+        albumSequential = albumSequential,
+        sameAlbum = sameAlbum(currentTrack, nextTrack),
+        spokenOrLive = spoken,
+        advanced = advanced,
+        phraseBars = phraseBars,
+        mixWindow = mixWindow,
+        outReady = analysisReadyForTrack(analysis, currentTrack),
+        inReady = analysisReadyForTrack(nextAnalysis, nextTrack),
+    ) ?: planTransitionKotlin(
+        analysis,
+        nextAnalysis,
+        currentTrack,
+        nextTrack,
+        currentTime,
+        duration,
+        fadeSeconds,
+        minFadeSeconds,
+        mode,
+        albumSequential,
+        advanced,
+        phraseBars,
+        mixWindow,
+    )
+}
+
+internal fun planTransitionKotlin(
     analysis: TrackAnalysis = TrackAnalysis(),
     nextAnalysis: TrackAnalysis = TrackAnalysis(),
     currentTrack: TransitionTrackInfo? = null,

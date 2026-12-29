@@ -29,14 +29,17 @@ import com.music.nova.playback.QueueBuilder
 import com.music.nova.playback.QueueTimeline
 import com.music.nova.playback.QueueWindow
 import com.music.nova.playback.manualCurve
+import com.music.nova.playback.smart.CrossfadeMode
 import com.music.nova.playback.smart.CurveWindow
 import com.music.nova.playback.smart.EnergySample
 import com.music.nova.playback.smart.LEVEL_FRAME_RATE
 import com.music.nova.playback.smart.LoopMix
 import com.music.nova.playback.smart.TrackAnalysis
+import com.music.nova.playback.smart.TransitionTrackInfo
 import com.music.nova.playback.smart.TransitionTier
 import com.music.nova.playback.smart.assessTransitionTier
 import com.music.nova.playback.smart.levelFromRms
+import com.music.nova.playback.smart.planTransition
 import com.music.nova.playback.smart.resolveMixOutAnchor
 import com.music.nova.rust.NovaRust
 import java.io.ByteArrayOutputStream
@@ -315,5 +318,22 @@ class RustParityTest {
         val ordered = QueueBuilder.orderForSmoothMix(anchor, tracks, map::get, 2)
         assertEquals(listOf("s", "h"), ordered.map { it.videoId })
         assertTrue(NovaRust.wasUsed("queue_builder"))
+    }
+
+    @Test fun transitionPlanner() {
+        val a = TrackAnalysis(trackId = "a", status = TrackAnalysis.STATUS_READY, duration = 180.0, bpm = 120.0, beatInterval = 0.5, beatConfidence = 0.9, key = "C major", keyConfidence = 0.9)
+        val b = TrackAnalysis(trackId = "b", status = TrackAnalysis.STATUS_READY, duration = 180.0, bpm = 122.0, beatInterval = 60.0 / 122.0, beatConfidence = 0.9, key = "G major", keyConfidence = 0.9)
+        val plan = planTransition(
+            analysis = a,
+            nextAnalysis = b,
+            currentTrack = TransitionTrackInfo("a", 180_000L, "Song A", "Artist A"),
+            nextTrack = TransitionTrackInfo("b", 180_000L, "Song B", "Artist B"),
+            currentTime = 100.0,
+            duration = 180.0,
+            mode = CrossfadeMode.SMART,
+            advanced = true,
+        )
+        assertTrue(plan.markerVisible && !plan.blocked)
+        assertTrue(NovaRust.wasUsed("transition_planner"))
     }
 }
