@@ -21,6 +21,18 @@ class VersionTimeMap(segments: List<Segment>) {
         require(this.segments.isNotEmpty()) { "a time map needs at least one segment" }
     }
 
+    private val encodedSegments: LongArray? by lazy(LazyThreadSafetyMode.NONE) {
+        if (this.segments.size > Int.MAX_VALUE / 3) return@lazy null
+        val encoded = LongArray(this.segments.size * 3)
+        var offset = 0
+        for (segment in this.segments) {
+            encoded[offset++] = segment.fromStartMs
+            encoded[offset++] = segment.toStartMs
+            encoded[offset++] = segment.durationMs
+        }
+        encoded
+    }
+
     /**
      * Where [positionMs] in the playing cut falls in the other one.
      *
@@ -29,6 +41,11 @@ class VersionTimeMap(segments: List<Segment>) {
      * where the music picks up again; past the last stretch, at its end.
      */
     fun map(positionMs: Long): Long {
+        val encoded = encodedSegments ?: return mapKotlin(positionMs)
+        return VersionMapRust.map(encoded, positionMs) ?: mapKotlin(positionMs)
+    }
+
+    internal fun mapKotlin(positionMs: Long): Long {
         for (segment in segments) {
             if (positionMs < segment.fromStartMs) return segment.toStartMs
             val into = positionMs - segment.fromStartMs

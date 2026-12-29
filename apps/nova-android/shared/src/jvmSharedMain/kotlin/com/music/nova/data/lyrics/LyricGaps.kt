@@ -17,6 +17,26 @@ internal const val MIN_GAP_MS = 4_000L
  */
 internal fun List<LyricLine>.withInstrumentalGaps(): List<LyricLine> {
     if (isEmpty()) return this
+    val gaps = LyricGapsRust.gaps(this, MIN_GAP_MS) ?: return withInstrumentalGapsKotlin()
+    if (gaps.isEmpty()) return this
+    val out = ArrayList<LyricLine>(size + gaps.size / 2)
+    var cursor = 0
+    if (gaps[0] == -1L) {
+        out += LyricLine(gaps[1], "")
+        cursor = 2
+    }
+    forEachIndexed { index, line ->
+        out += line
+        if (cursor < gaps.size && gaps[cursor] == index.toLong()) {
+            out += LyricLine(gaps[cursor + 1], "")
+            cursor += 2
+        }
+    }
+    return out
+}
+
+internal fun List<LyricLine>.withInstrumentalGapsKotlin(): List<LyricLine> {
+    if (isEmpty()) return this
     val out = ArrayList<LyricLine>(size + 4)
     // Nothing stands for the intro, so give the run-up its own break.
     if (first().timeMs >= MIN_GAP_MS) out += LyricLine(0L, "")

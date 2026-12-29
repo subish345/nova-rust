@@ -30,6 +30,17 @@ fun playlistMoves(current: List<String>, target: List<String>): List<PlaylistMov
         return emptyList()
     }
     val position = current.withIndex().associate { (index, id) -> id to index }
+    val mapped = IntArray(target.size) { position.getValue(target[it]) }
+    val indices = PlaylistOrderRust.moves(mapped) ?: return playlistMovesKotlin(current, target)
+    return indices.map { index -> PlaylistMove(target[index], target.getOrNull(index + 1)) }
+}
+
+internal fun playlistMovesKotlin(current: List<String>, target: List<String>): List<PlaylistMove> {
+    if (current == target) return emptyList()
+    if (current.size != target.size || current.toSet() != target.toSet() || current.toSet().size != current.size) {
+        return emptyList()
+    }
+    val position = current.withIndex().associate { (index, id) -> id to index }
     val stay = longestIncreasingRun(target.map { position.getValue(it) })
         .mapTo(HashSet()) { target[it] }
     val moves = ArrayList<PlaylistMove>()

@@ -4,10 +4,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.music.nova.data.DailyDiscoveryPlanner
 import com.music.nova.data.RecommendationEngine
 import com.music.nova.data.RefreshPolicyResult
+import com.music.nova.data.lyrics.EnhancedLrc
 import com.music.nova.data.lyrics.LrcLib
 import com.music.nova.data.lyrics.toEnhancedLrc
 import com.music.nova.data.lyrics.toLrc
+import com.music.nova.data.model.PlaylistMove
 import com.music.nova.data.model.Song
+import com.music.nova.data.model.VersionTimeMap
+import com.music.nova.data.model.playlistMoves
 import com.music.nova.playback.QueueWindow
 import com.music.nova.playback.smart.EnergySample
 import com.music.nova.playback.smart.TrackAnalysis
@@ -83,5 +87,36 @@ class RustParityTest {
         assertEquals("a0", ranked.last().videoId)
         assertEquals(setOf("b0", "c0", "d0"), ranked.take(3).map { it.videoId }.toSet())
         assertTrue(NovaRust.wasUsed("ranking"))
+    }
+
+    @Test fun playlistOrder() {
+        val moves = playlistMoves(listOf("a", "b", "c", "d"), listOf("d", "a", "b", "c"))
+        assertEquals(listOf(PlaylistMove("d", "a")), moves)
+        assertEquals(listOf(PlaylistMove("a", null)), playlistMoves(listOf("a", "b", "c"), listOf("b", "c", "a")))
+        assertTrue(NovaRust.wasUsed("playlist_order"))
+    }
+
+    @Test fun versionMap() {
+        val map = VersionTimeMap(
+            listOf(
+                VersionTimeMap.Segment(fromStartMs = 90_000L, toStartMs = 60_000L, durationMs = 60_000L),
+                VersionTimeMap.Segment(fromStartMs = 10_000L, toStartMs = 0L, durationMs = 60_000L),
+            ),
+        )
+        assertEquals(0L, map.map(3_000L))
+        assertEquals(50_000L, map.map(60_000L))
+        assertEquals(60_000L, map.map(80_000L))
+        assertEquals(120_000L, map.map(200_000L))
+        assertTrue(NovaRust.wasUsed("version_map"))
+    }
+
+    @Test fun lyricGaps() {
+        val lines = EnhancedLrc.parse("[00:05.00]<00:05.00>hi\n[00:10.00]<00:10.00>bye")
+        assertEquals(3, lines.size)
+        assertTrue(lines.first().isGap)
+        assertEquals(0L, lines.first().timeMs)
+        assertEquals("hi", lines[1].text)
+        assertEquals("bye", lines[2].text)
+        assertTrue(NovaRust.wasUsed("lyric_gaps"))
     }
 }

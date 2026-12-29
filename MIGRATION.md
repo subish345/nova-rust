@@ -46,6 +46,28 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats: direct `orderScoredKotlin` comparison runs on JVM only (`internal` to `:shared`); standalone collapsed Player shot was not re-captured at matched timestamp; Batch 1 `catch_unwind`/`try_from` hardening deferred; no physical ARM hardware run yet.
 - Next: Batch 3a (`playlist_order`, `version_map`, `lyric_gaps`).
 
+### Third verified batch (Batch 3a)
+
+- Ported three pure-logic integer/index subsystems with zero new Cargo crates, zero `unsafe` blocks, zero `unwrap`/`expect`/`panic!` in non-test code, `catch_unwind` + `exception_check`/`exception_clear` at every JNI entry point, and `usize::try_from` + modulo checks before `try_reserve_exact`:
+  - `playlist_order`: `rust/src/playlist_order.rs`, `PlaylistOrderRust.kt` (`commonMain` + `jvmSharedMain`), `PlaylistOrder.kt`, `PlaylistOrderRustParityTest.kt`.
+  - `version_map`: `rust/src/version_map.rs`, `VersionMapRust.kt` (`commonMain` + `jvmSharedMain`), `VersionTimeMap.kt`, `VersionMapRustParityTest.kt`.
+  - `lyric_gaps`: `rust/src/lyric_gaps.rs`, `LyricGapsRust.kt` (`jvmSharedMain`), `LyricGaps.kt`, `LyricGapsRustParityTest.kt`.
+  - Android instrumentation: `RustParityTest.kt` adds `playlistOrder`, `versionMap`, and `lyricGaps` asserting `NovaRust.wasUsed(...)`.
+- Verified results:
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`30 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 184 suites, `1682` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - JVM Kotlin-reference (`-PnovaReference=true`): 184 suites, `1682` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - Native `.so` checks (`app-dev-universal-debug.apk`): 11 `Java_*` symbols exported (`T`: 7 Batch 1 + 1 Batch 2 + 3 Batch 3a) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+  - Emulator `Medium_Phone` (API 35, `x86_64`, `-gpu software`): `RustParityTest` `7/7` PASS (`Time: 0.034`, `INSTRUMENTATION_CODE: -1`); cold launch smoke `2231ms`; 0 crashes/errors.
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `ff95b55b7a81e4fd8abb25f3734019c67387aa511c05120ec6d18aacf4b54eb3`
+  - `app-dev-arm64-v8a-debug.apk`: `6c79b50294449648160e240d44678e0fad284549a29bfec8abd6da4a105e1bb7`
+  - `app-dev-armeabi-v7a-debug.apk`: `af0e1a7bd896723d6f24b90a06c95a6487737ceb18b918d60aed10347105551f`
+  - `app-dev-x86_64-debug.apk`: `7cb174d9f88efbccb3022acd0945bdbc8fea4306517ea2a1e903bcdaa731983f`
+  - `app-dev-debug-androidTest.apk`: `6312cd6037e55fb3fc1e00885aebdb1d716f80867661903c15980cff643a376c`
+- Caveats: `VersionTimeMap.encodedSegments` uses `LazyThreadSafetyMode.NONE` (non-blocking follow-up if shared across threads); no pixel diff run (no UI/layout changed); no physical ARM hardware run yet.
+- Next: Batch 5a (`mp4_boxes`, `mp4_sidx`, `flac_tagger`, `webm_tagger`), then Batch 3b/4/6/7.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

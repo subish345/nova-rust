@@ -3,6 +3,9 @@
 
 mod discovery;
 mod lrc;
+mod lyric_gaps;
 mod lyrics;
+mod playlist_order;
 mod queue;
 mod ranking;
+mod version_map;
