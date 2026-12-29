@@ -26,14 +26,16 @@ internal object EnhancedLrcRust {
         val buf = ByteBuffer.wrap(raw).order(ByteOrder.BIG_ENDIAN)
         if (buf.remaining() < 5 || buf.get().toInt() != 1) return@runOrNull null
         val lineCount = buf.int
-        if (lineCount < 0) return@runOrNull null
+        // Each line encodes timeMs (8) + wordCount (4) + textLen (4) = >=16 bytes.
+        if (lineCount < 0 || lineCount.toLong() * 16L > buf.remaining()) return@runOrNull null
         if (lineCount == 0) return@runOrNull if (buf.hasRemaining()) null else emptyList()
         val lines = ArrayList<LyricLine>(lineCount)
         for (i in 0 until lineCount) {
             if (buf.remaining() < 12) return@runOrNull null
             val timeMs = buf.long
             val wordCount = buf.int
-            if (wordCount < 0) return@runOrNull null
+            // Each word encodes startMs (8) + endMs (8) + wordLen (4) + syllableCount (4) = >=24 bytes.
+            if (wordCount < 0 || wordCount.toLong() * 24L > buf.remaining()) return@runOrNull null
             if (wordCount == 0) {
                 val text = readUtf16String(buf) ?: return@runOrNull null
                 lines.add(LyricLine(timeMs, text))

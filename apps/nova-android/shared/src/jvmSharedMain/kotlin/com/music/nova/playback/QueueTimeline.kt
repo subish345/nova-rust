@@ -182,9 +182,11 @@ object QueueTimeline {
         tiers: List<QueueTier>,
         currentIndex: Int,
         targetIndex: Int,
-    ): JumpOrderPlan? =
-        QueueTimelineRust.computeJumpOrder(tiers, currentIndex, targetIndex)?.getOrNull()
-            ?: computeJumpOrderKotlin(tiers, currentIndex, targetIndex)
+    ): JumpOrderPlan? {
+        val native = QueueTimelineRust.computeJumpOrder(tiers, currentIndex, targetIndex)
+        if (native != null) return native.getOrNull()
+        return computeJumpOrderKotlin(tiers, currentIndex, targetIndex)
+    }
 
     internal fun computeJumpOrderKotlin(
         tiers: List<QueueTier>,

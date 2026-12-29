@@ -54,8 +54,7 @@ class QueueBuilderRustParityTest {
         val map = mapOf(
             "anchor" to analysis("anchor", 120.0, "C major", listOf(EnergySample(0.0, -0.2))),
             "t0" to analysis("t0", Double.NaN, "8B", listOf(EnergySample(0.0, Double.NaN))),
-            // Pre-existing Kotlin TransitionPolicyKt.alignTempoOctave loops forever on +Inf BPM;
-            // keep +Inf on energy for Kotlin-vs-Rust parity and guard +Inf BPM to required (Rust) mode.
+            // Verify +Inf energy alongside NaN BPM and octave-folded BPMs.
             "t1" to analysis("t1", 0.0, "C♯m", emptyList(), listOf(CurveWindow(0.0, 10.0, floatArrayOf(0.4f, 0.8f)))),
             "t2" to analysis("t2", 240.0, "9B", listOf(EnergySample(0.0, Double.POSITIVE_INFINITY))),
             "t3" to analysis("t3", 120.0, "unknown", emptyList(), status = "pending"),
@@ -83,19 +82,17 @@ class QueueBuilderRustParityTest {
             QueueBuilder.orderForSmoothMixKotlin(nanTracks[0], nanTracks, nanMap::get, 3),
             QueueBuilder.orderForSmoothMix(nanTracks[0], nanTracks, nanMap::get, 3),
         )
-        // Rust align_tempo_octave guards !is_finite(), so +Inf BPM terminates cleanly in native mode.
-        if (System.getProperty("nova.rust.mode") == "required") {
-            val infBpmMap = mapOf(
-                "n0" to analysis("n0", Double.POSITIVE_INFINITY, "", emptyList()),
-                "n1" to analysis("n1", Double.NaN, "", emptyList()),
-                "n2" to analysis("n2", Double.NEGATIVE_INFINITY, "", emptyList()),
-            )
-            // With anchor n0 (+Inf BPM), n0 scores NaN while n1 (NaN BPM) skips the BPM branch and scores -0.03.
-            assertEquals(
-                listOf("n1", "n0", "n2"),
-                QueueBuilder.orderForSmoothMix(nanTracks[0], nanTracks, infBpmMap::get, 3).map { it.videoId },
-            )
-        }
+        // Both Kotlin and Rust alignTempoOctave guard !isFinite(), so +Inf BPM terminates in both modes.
+        val infBpmMap = mapOf(
+            "n0" to analysis("n0", Double.POSITIVE_INFINITY, "", emptyList()),
+            "n1" to analysis("n1", Double.NaN, "", emptyList()),
+            "n2" to analysis("n2", Double.NEGATIVE_INFINITY, "", emptyList()),
+        )
+        // With anchor n0 (+Inf BPM), n0 scores NaN while n1 (NaN BPM) skips the BPM branch and scores -0.03.
+        val expectedInf = QueueBuilder.orderForSmoothMixKotlin(nanTracks[0], nanTracks, infBpmMap::get, 3)
+        val actualInf = QueueBuilder.orderForSmoothMix(nanTracks[0], nanTracks, infBpmMap::get, 3)
+        assertEquals(expectedInf, actualInf)
+        assertEquals(listOf("n1", "n0", "n2"), actualInf.map { it.videoId })
         checkNativeMode()
     }
 

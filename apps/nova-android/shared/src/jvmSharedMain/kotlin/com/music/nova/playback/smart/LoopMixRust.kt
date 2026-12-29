@@ -54,8 +54,12 @@ internal actual object LoopMixRust {
         }
         val raw = nativeSungSpans(timeMs, endMs, hasEnd, blank) ?: return@runOrNull null
         if (raw.size < 2 || raw[0] != 1.0) return@runOrNull null
-        val count = raw[1].toInt()
-        if (count < 0 || raw.size != 2 + count * 3) return@runOrNull null
+        val rawCount = raw[1]
+        if (!rawCount.isFinite()) return@runOrNull null
+        val count = rawCount.toInt()
+        if (count < 0 || rawCount != count.toDouble() || count.toLong() * 3L != (raw.size - 2).toLong()) {
+            return@runOrNull null
+        }
         ArrayList<LoopMix.Span>(count).apply {
             for (i in 0 until count) {
                 val base = 2 + i * 3
@@ -95,8 +99,12 @@ internal actual object LoopMixRust {
             totalBars = plan.totalBars,
         ) ?: return@runOrNull null
         if (raw.size < 5 || raw[0] != 1.0) return@runOrNull null
-        val btLen = raw[4].toInt()
-        if (btLen < 0 || raw.size != 5 + btLen) return@runOrNull null
+        val rawBtLen = raw[4]
+        if (!rawBtLen.isFinite()) return@runOrNull null
+        val btLen = rawBtLen.toInt()
+        if (btLen < 0 || rawBtLen != btLen.toDouble() || btLen.toLong() != (raw.size - 5).toLong()) {
+            return@runOrNull null
+        }
         LoopMixClockData(
             settleBeats = raw[1].toInt(),
             rampFrom = raw[2].toInt(),
@@ -135,8 +143,12 @@ internal actual object LoopMixRust {
                 if (raw.size < 24) return@runOrNull null
                 val outCheck = decodeCheck(raw[7].toInt()) ?: return@runOrNull null
                 val inCheck = decodeCheck(raw[14].toInt()) ?: return@runOrNull null
-                val btLen = raw[23].toInt()
-                if (btLen < 0 || raw.size != 24 + btLen) return@runOrNull null
+                val rawBtLen = raw[23]
+                if (!rawBtLen.isFinite()) return@runOrNull null
+                val btLen = rawBtLen.toInt()
+                if (btLen < 0 || rawBtLen != btLen.toDouble() || btLen.toLong() != (raw.size - 24).toLong()) {
+                    return@runOrNull null
+                }
                 val plan = LoopMix.Plan(
                     out = LoopMix.Pick(
                         loopStart = raw[1],

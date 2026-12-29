@@ -2,8 +2,14 @@ package com.music.nova
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.music.nova.data.DailyDiscoveryPlanner
+import com.music.nova.data.LocalGroups
 import com.music.nova.data.RecommendationEngine
 import com.music.nova.data.RefreshPolicyResult
+import com.music.nova.data.sortedForAlbum
+import com.music.nova.data.stats.BucketMath
+import com.music.nova.data.stats.DayStats
+import com.music.nova.data.stats.StoredBucket
+import com.music.nova.data.stats.TrackEntry
 import com.music.nova.data.lyrics.EnhancedLrc
 import com.music.nova.data.lyrics.LrcLib
 import com.music.nova.data.lyrics.LyricAlignment
@@ -336,5 +342,50 @@ class RustParityTest {
         )
         assertTrue(plan.markerVisible && !plan.blocked)
         assertTrue(NovaRust.wasUsed("transition_planner"))
+    }
+
+    @Test fun bucketMath() {
+        val a = StoredBucket(
+            version = 1,
+            month = "2026-11",
+            tracks = listOf(TrackEntry(id = "t1", title = "One", artist = "Artist", ms = 1_000L, plays = 2)),
+            hours = List(24) { if (it == 5) 1_000L else 0L },
+            days = mapOf(3 to 1_000L),
+            trackDays = mapOf("2026-11-03" to DayStats(1_000L, 2)),
+            moodCounts = mapOf("chill" to 1),
+        )
+        val b = StoredBucket(
+            version = 3,
+            month = "2026-11",
+            tracks = listOf(TrackEntry(id = "t1", title = "One", artist = "Artist", ms = 400L, plays = 1)),
+            hours = List(24) { if (it == 5) 400L else 0L },
+            days = mapOf(3 to 400L),
+            artistDays = emptyMap(),
+            moodCounts = mapOf("chill" to 2),
+        )
+        val sum = BucketMath.plus(a, b)
+        assertEquals(3, sum.version)
+        assertEquals(1_400L, sum.tracks.single().ms)
+        assertEquals(mapOf("chill" to 3), sum.moodCounts)
+        val diff = BucketMath.minus(sum, a)
+        assertEquals(3, diff.version)
+        assertEquals(400L, diff.tracks.single().ms)
+        assertTrue(diff.moodCounts.isEmpty())
+        assertTrue(BucketMath.isEmpty(StoredBucket(month = "2026-11")))
+        assertTrue(NovaRust.wasUsed("bucket_math"))
+    }
+
+    @Test fun localGroups() {
+        val id = LocalGroups.albumPageId("local:downloads", "Live: At The Hall")
+        assertEquals("local:downloads", LocalGroups.folderOf(id))
+        val songs = listOf(
+            Song("b", "B", "Artist", null, albumName = "A", trackNumber = 2, localPath = "/storage/emulated/0/Music/Rock/b.mp3"),
+            Song("a", "A", "Artist", null, albumName = "A", trackNumber = 1, localPath = "/storage/emulated/0/Music/Rock/a.mp3"),
+        )
+        assertEquals(listOf("a", "b"), songs.sortedForAlbum().map { it.videoId })
+        val folders = LocalGroups.foldersOf("local:all", songs)
+        assertEquals(listOf("Rock"), folders.map { it.title })
+        assertEquals(listOf("Music"), folders.map { it.subtitle })
+        assertTrue(NovaRust.wasUsed("local_groups"))
     }
 }

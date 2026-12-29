@@ -28,6 +28,11 @@ object BucketMath {
     /** [a] and [b] added together. Both must be the same month. */
     fun plus(a: StoredBucket, b: StoredBucket): StoredBucket {
         require(a.month == b.month) { "Can't add ${a.month} to ${b.month}" }
+        return BucketMathRust.plus(a, b, ::artistKey, ::albumKey) ?: plusKotlin(a, b)
+    }
+
+    internal fun plusKotlin(a: StoredBucket, b: StoredBucket): StoredBucket {
+        require(a.month == b.month) { "Can't add ${a.month} to ${b.month}" }
         val tracks = LinkedHashMap<String, TrackEntry>()
         (a.tracks + b.tracks).forEach { entry ->
             tracks.merge(entry.id, entry.deepCopy()) { x, y -> x.also { it.absorb(y) } }
@@ -66,6 +71,11 @@ object BucketMath {
      */
     fun minus(a: StoredBucket, b: StoredBucket): StoredBucket {
         require(a.month == b.month) { "Can't subtract ${b.month} from ${a.month}" }
+        return BucketMathRust.minus(a, b, ::artistKey, ::albumKey) ?: minusKotlin(a, b)
+    }
+
+    internal fun minusKotlin(a: StoredBucket, b: StoredBucket): StoredBucket {
+        require(a.month == b.month) { "Can't subtract ${b.month} from ${a.month}" }
         val oldTracks = b.tracks.associateBy { it.id }
         val oldArtists = b.artists.associateBy(::artistKey)
         val oldAlbums = b.albums.associateBy(::albumKey)
@@ -95,6 +105,9 @@ object BucketMath {
 
     /** Whether [bucket] holds no listening at all. */
     fun isEmpty(bucket: StoredBucket): Boolean =
+        BucketMathRust.isEmpty(bucket) ?: isEmptyKotlin(bucket)
+
+    internal fun isEmptyKotlin(bucket: StoredBucket): Boolean =
         bucket.tracks.isEmpty() && bucket.hours.all { it == 0L } && bucket.days.values.all { it == 0L }
 
     /**

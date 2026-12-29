@@ -163,7 +163,7 @@ private val MIX_OUT_TYPE_SCORE = mapOf(
  * [outgoingBpm], the way a DJ counts a 63 BPM track against a 126 BPM one.
  */
 fun alignTempoOctave(outgoingBpm: Double, incomingBpm: Double): Double {
-    if (outgoingBpm <= 0 || incomingBpm <= 0) return incomingBpm
+    if (outgoingBpm <= 0 || incomingBpm <= 0 || !outgoingBpm.isFinite() || !incomingBpm.isFinite()) return incomingBpm
     var aligned = incomingBpm
     while (aligned / outgoingBpm > 1.5) aligned /= 2
     while (aligned / outgoingBpm < 0.67) aligned *= 2

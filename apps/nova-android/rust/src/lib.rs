@@ -2,10 +2,12 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod background_vocals;
+mod bucket_math;
 mod discovery;
 mod enhanced_lrc;
 mod eq_curve;
 mod flac_tagger;
+mod local_groups;
 mod loop_mix;
 mod lrc;
 mod lyric_alignments;

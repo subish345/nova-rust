@@ -66,9 +66,16 @@ object LocalGroups {
 
     private val KINDS = setOf(ALBUM, ARTIST, FOLDER)
 
-    private class Parsed(val kind: String, val folderId: String, val name: String)
+    internal class Parsed(val kind: String, val folderId: String, val name: String)
 
-    private fun parse(browseId: String?): Parsed? {
+    internal fun parse(browseId: String?): Parsed? {
+        if (browseId == null) return null
+        val native = LocalGroupsRust.parse(browseId)
+        if (native != null) return native.getOrNull()
+        return parseKotlin(browseId)
+    }
+
+    internal fun parseKotlin(browseId: String?): Parsed? {
         if (browseId == null || !browseId.startsWith(PREFIX)) return null
         val parts = browseId.removePrefix(PREFIX).split(':', limit = 3)
         if (parts.size != 3 || parts[0] !in KINDS || parts[1].isEmpty()) return null
@@ -153,20 +160,41 @@ object LocalGroups {
                 if (name == null || name.lowercase(Locale.ROOT) in claimed) return@mapNotNull null
                 album(folderId, name, group)
             }
-        return (asked + derived).sortedWith(
+        val merged = asked + derived
+        return LocalGroupsRust.sortByTwoLongs(
+            items = merged,
+            primary = LongArray(merged.size) { if (merged[it].downloadId != null) 1L else 0L },
+            descPrimary = true,
+            secondary = LocalGroupsRust.equivalenceLongRanks(
+                merged.map { it.title.lowercase(Locale.ROOT) },
+                naturalOrder(),
+            ),
+        ) ?: albumsSortKotlin(merged)
+    }
+
+    internal fun albumsSortKotlin(groups: List<LocalGroup>): List<LocalGroup> =
+        groups.sortedWith(
             compareByDescending<LocalGroup> { it.downloadId != null }
                 .thenBy { it.title.lowercase(Locale.ROOT) },
         )
-    }
 
     /**
      * The Artists tab, by name. No cover of their own: a track's sleeve is not
      * a picture of whoever made it, so the page opens on a placeholder.
      */
-    fun artistsOf(folderId: String, songs: List<Song>): List<LocalGroup> =
-        songs.groupBy { it.artist }
+    fun artistsOf(folderId: String, songs: List<Song>): List<LocalGroup> {
+        val groups = songs.groupBy { it.artist }
             .map { (name, group) -> artist(folderId, name, group) }
-            .sortedBy { it.title.lowercase(Locale.ROOT) }
+        return LocalGroupsRust.sortByTwoLongs(
+            items = groups,
+            primary = LocalGroupsRust.equivalenceLongRanks(
+                groups.map { it.title.lowercase(Locale.ROOT) },
+                naturalOrder(),
+            ),
+            descPrimary = false,
+            secondary = LongArray(groups.size),
+        ) ?: groups.sortedBy { it.title.lowercase(Locale.ROOT) }
+    }
 
     /**
      * The Folders tab: every directory on the device holding any of [songs],
@@ -177,13 +205,25 @@ object LocalGroups {
      * directories of the same name in different places stay two rows; the
      * subtitle is what tells them apart.
      */
-    fun foldersOf(folderId: String, songs: List<Song>): List<LocalGroup> =
-        songs.groupBy { it.directory() }
+    fun foldersOf(folderId: String, songs: List<Song>): List<LocalGroup> {
+        val groups = songs.groupBy { it.directory() }
             .mapNotNull { (path, group) ->
                 if (path == null) return@mapNotNull null
                 folder(folderId, path, group)
             }
-            .sortedWith(compareBy<LocalGroup> { it.title.lowercase(Locale.ROOT) }.thenBy { it.subtitle })
+        return LocalGroupsRust.sortByTwoLongs(
+            items = groups,
+            primary = LocalGroupsRust.equivalenceLongRanks(
+                groups.map { it.title.lowercase(Locale.ROOT) },
+                naturalOrder(),
+            ),
+            descPrimary = false,
+            secondary = LocalGroupsRust.equivalenceLongRanks(
+                groups.map { it.subtitle },
+                naturalOrder(),
+            ),
+        ) ?: groups.sortedWith(compareBy<LocalGroup> { it.title.lowercase(Locale.ROOT) }.thenBy { it.subtitle })
+    }
 
     /**
      * The grouping [browseId] names, rebuilt from [songs] — its own rows, as
@@ -219,25 +259,46 @@ object LocalGroups {
         songs = songs.sortedByTitle(),
     )
 
-    private fun folder(folderId: String, path: String, songs: List<Song>) = LocalGroup(
-        browseId = directoryPageId(folderId, path),
-        title = path.substringAfterLast('/').ifBlank { path },
-        subtitle = path.substringBeforeLast('/', "").readablePath(),
-        thumbnailUrl = songs.firstNotNullOfOrNull { it.thumbnailUrl },
-        type = BrowseType.PLAYLIST,
-        songs = songs.sortedByTitle(),
-    )
+    private fun folder(folderId: String, path: String, songs: List<Song>): LocalGroup {
+        val parts = LocalGroupsRust.folderPathParts(path)
+        val title: String
+        val subtitle: String
+        if (parts != null) {
+            val (lastSlash, readableStart) = parts
+            val suffix = if (lastSlash >= 0) path.substring(lastSlash + 1) else path
+            title = suffix.ifBlank { path }
+            subtitle = if (lastSlash >= 0) path.substring(readableStart, lastSlash) else ""
+        } else {
+            title = path.substringAfterLast('/').ifBlank { path }
+            subtitle = path.substringBeforeLast('/', "").readablePath()
+        }
+        return LocalGroup(
+            browseId = directoryPageId(folderId, path),
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = songs.firstNotNullOfOrNull { it.thumbnailUrl },
+            type = BrowseType.PLAYLIST,
+            songs = songs.sortedByTitle(),
+        )
+    }
 
     /** The directory a device file sits in, or null when its path isn't known. */
-    private fun Song.directory(): String? =
-        localPath?.replace('\\', '/')?.substringBeforeLast('/', "")?.takeIf { it.isNotEmpty() }
+    private fun Song.directory(): String? {
+        val path = localPath ?: return null
+        val native = LocalGroupsRust.directory(path)
+        if (native != null) return native.getOrNull()
+        return directoryKotlin(path)
+    }
+
+    internal fun directoryKotlin(path: String): String? =
+        path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotEmpty() }
 
     /**
      * `/storage/emulated/0/Music/Rock` as `Music/Rock`: the volume is the same
      * for nearly everything on a phone and reads as noise. A memory card keeps
      * its name, since that is exactly what tells its folders apart.
      */
-    private fun String.readablePath(): String = when {
+    internal fun String.readablePath(): String = when {
         startsWith("/storage/emulated/0") -> removePrefix("/storage/emulated/0").trimStart('/')
         startsWith("/storage/") -> removePrefix("/storage/")
         else -> trimStart('/')
@@ -257,6 +318,28 @@ fun Song.matchesSearch(query: String): Boolean =
 /** A device folder's running order, per the sort its top bar menu picked. */
 fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order) {
     LocalMusicSort.TITLE_ASC -> sortedByTitle()
+    LocalMusicSort.TITLE_DESC -> LocalGroupsRust.sortByTwoLongs(
+        items = this,
+        primary = LocalGroupsRust.equivalenceLongRanks(map { it.title.lowercase(Locale.ROOT) }, naturalOrder()),
+        descPrimary = true,
+        secondary = LongArray(size),
+    ) ?: sortedForLibraryKotlin(order)
+    LocalMusicSort.DATE_ADDED -> LocalGroupsRust.sortByTwoLongs(
+        items = this,
+        primary = LongArray(size) { this[it].localDateAddedSeconds ?: Long.MIN_VALUE },
+        descPrimary = true,
+        secondary = LocalGroupsRust.equivalenceLongRanks(map { it.title }, String.CASE_INSENSITIVE_ORDER),
+    ) ?: sortedForLibraryKotlin(order)
+    LocalMusicSort.DATE_MODIFIED -> LocalGroupsRust.sortByTwoLongs(
+        items = this,
+        primary = LongArray(size) { this[it].localDateModifiedSeconds ?: Long.MIN_VALUE },
+        descPrimary = true,
+        secondary = LocalGroupsRust.equivalenceLongRanks(map { it.title }, String.CASE_INSENSITIVE_ORDER),
+    ) ?: sortedForLibraryKotlin(order)
+}
+
+internal fun List<Song>.sortedForLibraryKotlin(order: LocalMusicSort): List<Song> = when (order) {
+    LocalMusicSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
     LocalMusicSort.TITLE_DESC -> sortedWith(compareByDescending<Song> { it.title.lowercase(Locale.ROOT) })
     LocalMusicSort.DATE_ADDED -> sortedWith(
         compareByDescending<Song> { it.localDateAddedSeconds ?: Long.MIN_VALUE }
@@ -269,14 +352,22 @@ fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order
 }
 
 private fun List<Song>.sortedByTitle(): List<Song> =
-    sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+    LocalGroupsRust.sortByTwoLongs(
+        items = this,
+        primary = LocalGroupsRust.equivalenceLongRanks(map { it.title }, String.CASE_INSENSITIVE_ORDER),
+        descPrimary = false,
+        secondary = LongArray(size),
+    ) ?: sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 
 /**
  * Release order for one tag-derived album: by the file's own track number,
  * falling back to title only for rows whose tags say nothing. Untagged rows
  * sort after tagged ones rather than interleaving at the head.
  */
-fun List<Song>.sortedForAlbum(): List<Song> {
+fun List<Song>.sortedForAlbum(): List<Song> =
+    LocalGroupsRust.sortForAlbum(this) ?: sortedForAlbumKotlin()
+
+internal fun List<Song>.sortedForAlbumKotlin(): List<Song> {
     if (none { it.trackNumber != null }) return this
     return sortedWith(
         compareBy<Song> { it.trackNumber ?: Int.MAX_VALUE }

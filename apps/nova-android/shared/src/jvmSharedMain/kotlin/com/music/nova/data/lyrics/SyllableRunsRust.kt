@@ -51,7 +51,9 @@ internal object SyllableRunsRust {
             val buf = ByteBuffer.wrap(raw).order(ByteOrder.BIG_ENDIAN)
             if (buf.remaining() < 5 || buf.get().toInt() != 1) return@runOrNull null
             val wordCount = buf.int
-            if (wordCount < 0) return@runOrNull null
+            // Each word encodes startMs (8) + endMs (8) + sliceCount (4) + >=1 slice (8) + syllableCount (4) = 32 bytes.
+            if (wordCount < 0 || wordCount.toLong() * 32L > buf.remaining()) return@runOrNull null
+            if (wordCount == 0) return@runOrNull if (buf.hasRemaining()) null else emptyList()
             val words = ArrayList<LyricWord>(wordCount)
             for (i in 0 until wordCount) {
                 if (buf.remaining() < 20) return@runOrNull null

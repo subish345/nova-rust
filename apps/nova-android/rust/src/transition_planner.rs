@@ -285,8 +285,9 @@ fn contains_live_marker(units: &[u16]) -> bool {
                     let after_kw = k + kw.len();
                     if units.get(after_kw).is_none_or(|&c| !is_regex_word(c)) {
                         let rest = &units[after_kw..];
-                        // Allow optional single trailing line terminator only at EOF.
-                        let body_end = if rest.len() >= 2
+                        // Allow optional single trailing line terminator for `$`, then any `\s*`,
+                        // and reject line terminators inside `.*`.
+                        let mut body_end = if rest.len() >= 2
                             && rest[rest.len() - 2] == 0x0D
                             && rest[rest.len() - 1] == 0x0A
                         {
@@ -296,6 +297,9 @@ fn contains_live_marker(units: &[u16]) -> bool {
                         } else {
                             rest.len()
                         };
+                        while body_end > 0 && is_regex_ws(rest[body_end - 1]) {
+                            body_end -= 1;
+                        }
                         if !rest[..body_end].iter().copied().any(is_regex_line_term) {
                             return true;
                         }
@@ -2617,6 +2621,26 @@ mod tests {
         ));
         assert!(!is_spoken_or_live(
             &u16s("Song (Live atmosphere)"),
+            &[],
+            &[]
+        ));
+        assert!(is_spoken_or_live(
+            &u16s("Song - Live at Wembley\n "),
+            &[],
+            &[]
+        ));
+        assert!(is_spoken_or_live(
+            &u16s("Song - Live at Wembley\n\n"),
+            &[],
+            &[]
+        ));
+        assert!(!is_spoken_or_live(
+            &u16s("Song - Live at Wembley\nextra"),
+            &[],
+            &[]
+        ));
+        assert!(!is_spoken_or_live(
+            &u16s("Song - Live at Wembley\u{2028} "),
             &[],
             &[]
         ));
