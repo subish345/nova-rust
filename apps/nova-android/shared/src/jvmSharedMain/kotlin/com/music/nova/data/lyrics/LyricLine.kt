@@ -94,6 +94,11 @@ data class LyricSyllable(
          * Empty when there is nothing to split — one syllable is just the word.
          */
         fun normalized(parts: List<LyricSyllable>, length: Int): List<LyricSyllable> {
+            if (parts.size < 2) return emptyList()
+            return SyllableRunsRust.normalize(parts, length) ?: normalizedKotlin(parts, length)
+        }
+
+        internal fun normalizedKotlin(parts: List<LyricSyllable>, length: Int): List<LyricSyllable> {
             val usable = parts
                 .filter { it.endChar > it.startChar && it.startChar < length }
                 .sortedBy { it.startChar }

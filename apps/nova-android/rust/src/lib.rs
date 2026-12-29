@@ -1,10 +1,13 @@
 //! Platform-independent computations for Nova Android, with narrow JNI adapters.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod background_vocals;
 mod discovery;
+mod enhanced_lrc;
 mod eq_curve;
 mod flac_tagger;
 mod lrc;
+mod lyric_alignments;
 mod lyric_gaps;
 mod lyrics;
 mod manifest_file;
@@ -15,6 +18,7 @@ mod offline_dash;
 mod playlist_order;
 mod queue;
 mod ranking;
+mod syllable_runs;
 mod transition_policy;
 mod version_map;
 mod webm_tagger;

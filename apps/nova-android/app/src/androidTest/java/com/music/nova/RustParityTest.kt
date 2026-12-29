@@ -6,8 +6,13 @@ import com.music.nova.data.RecommendationEngine
 import com.music.nova.data.RefreshPolicyResult
 import com.music.nova.data.lyrics.EnhancedLrc
 import com.music.nova.data.lyrics.LrcLib
+import com.music.nova.data.lyrics.LyricAlignment
+import com.music.nova.data.lyrics.LyricLine
+import com.music.nova.data.lyrics.LyricSyllable
+import com.music.nova.data.lyrics.TtmlLyrics
 import com.music.nova.data.lyrics.toEnhancedLrc
 import com.music.nova.data.lyrics.toLrc
+import com.music.nova.data.lyrics.withBackgroundVocals
 import com.music.nova.data.model.PlaylistMove
 import com.music.nova.data.model.Song
 import com.music.nova.data.model.VersionTimeMap
@@ -208,5 +213,52 @@ class RustParityTest {
         val curve = manualCurve(EqualizerPreset.BASS_BOOST.bands)
         assertTrue(curve.preampDb < -3.0f && curve.preampDb > -6.0f)
         assertTrue(NovaRust.wasUsed("eq_curve"))
+    }
+
+    @Test fun syllableRuns() {
+        val normalized = LyricSyllable.normalized(
+            listOf(LyricSyllable(50L, 40L, 2, 4), LyricSyllable(10L, 20L, 0, 2)),
+            length = 5,
+        )
+        assertEquals(
+            listOf(LyricSyllable(10L, 20L, 0, 2), LyricSyllable(50L, 50L, 2, 5)),
+            normalized,
+        )
+        val parsed = EnhancedLrc.parse("[00:01.00]<00:01.00>long <00:01.10>e<00:01.20>nough")
+        assertEquals(listOf("long", "enough"), parsed.single().words.map { it.text })
+        assertEquals(2, parsed.single().words[1].syllables.size)
+        assertTrue(NovaRust.wasUsed("syllable_runs"))
+    }
+
+    @Test fun enhancedLrc() {
+        assertEquals("&lt;fire 🔥&gt;", EnhancedLrc.decodeEntities("&amp;lt;fire &#x1F525;&amp;gt;"))
+        val lines = EnhancedLrc.parse("[00:01.00]<00:01.00>don&#x27;t <00:01.40>stop")
+        assertEquals("don't stop", lines.single().text)
+        assertEquals(2, lines.single().words.size)
+        assertTrue(NovaRust.wasUsed("enhanced_lrc"))
+    }
+
+    @Test fun lyricAlignments() {
+        val ttml = """
+            <tt><head><metadata>
+              <ttm:agent type="person" xml:id="v1"/>
+              <ttm:agent type="person" xml:id="v2"/>
+              <ttm:agent type="group" xml:id="v1000"/>
+            </metadata></head><body><div>
+              <p begin="1.0" end="2.0" ttm:agent="v1">one</p>
+              <p begin="2.0" end="3.0" ttm:agent="v2">two</p>
+              <p begin="3.0" end="4.0" ttm:agent="v1000">all</p>
+            </div></body></tt>
+        """.trimIndent()
+        val sides = TtmlLyrics.parse(ttml).filterNot { it.isGap }.map { it.alignment }
+        assertEquals(listOf(LyricAlignment.Start, LyricAlignment.End, LyricAlignment.Start), sides)
+        assertTrue(NovaRust.wasUsed("lyric_alignments"))
+    }
+
+    @Test fun backgroundVocals() {
+        val line = listOf(LyricLine(1_000L, "lead words (echoed)")).withBackgroundVocals().single()
+        assertEquals("lead words", line.text)
+        assertEquals("(echoed)", line.background?.text)
+        assertTrue(NovaRust.wasUsed("background_vocals"))
     }
 }

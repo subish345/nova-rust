@@ -160,6 +160,28 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred: `Medium_Phone` instrumentation deferred (`adb: device unauthorized` headless; awaiting visible authorization for combined `RustParityTest` — 15 tests covering all 29 `Java_*` symbols — and full side-by-side Nova 1.10.1 vs NovaRust feature/screen comparison). No physical ARM hardware run yet.
 - Next remaining batches: `3b` (`syllable_runs`, `enhanced_lrc`, `lyric_alignments`, `background_vocals`), `6b` (`loop_mix`), `6d` (`transition_planner`), `4a` (`QueueTimeline` index planners), `4b` (`QueueBuilder.orderForSmoothMix`), plus optional `3c` (`local_groups`/`bucket_math`/numeric scoring).
 
+### Eighth verified batch (Batch 3b)
+
+- Ported four lyric post-processing subsystems offline across 19 files (7 modified, 12 new) with zero new Cargo crates, `unsafe = 0`, zero non-test `.unwrap()`/`.expect()`/`panic!`/`unimplemented!`/`todo!` across all 22 `rust/src/*.rs`, all **35 `extern "system"` fns** wrapped in `catch_unwind` + `exception_check`/`exception_clear`, pre-alloc bounds checks (`usize::try_from`, checked math, `try_reserve`/`try_reserve_exact`), 8 KiB chunked JNI array transfers, and `*Kotlin` fallbacks preserved:
+  - `syllable_runs`: `rust/src/syllable_runs.rs`, `SyllableRunsRust.kt`, `SyllableRuns.kt`, `LyricLine.kt` (`LyricSyllable.normalized` only), `SyllableRunsRustParityTest.kt` (reuses `crate::lyrics::blank`, BMP `isUnspacedScript`, negative `startChar` allowed, stable sort; hosts shared 8 KiB `read_jchars`/`read_jlongs`/`read_jints`/`finish_byte_array` helpers).
+  - `enhanced_lrc`: `rust/src/enhanced_lrc.rs`, `EnhancedLrcRust.kt`, `EnhancedLrc.kt`, `EnhancedLrcRustParityTest.kt` (reuses `syllable_runs::words_from_runs_slices`; 8-pass entity decode with `&amp;` last, `i32` radix parse, JVM `0..=0x10FFFF` incl. lone surrogates, regex line terminators after `trim()`, `2..=3`-digit fractions, `TAIL_MS=800`, `minOf(row, firstWord)`).
+  - `lyric_alignments`: `rust/src/lyric_alignments.rs`, `LyricAlignmentsRust.kt`, `LyricAlignments.kt`, `LyricAlignmentsRustParityTest.kt` (Kotlin interns singer IDs/types; strict `0.85_f32`; flips null/`GROUP` lines together with sung lines).
+  - `background_vocals`: `rust/src/background_vocals.rs`, `BackgroundVocalsRust.kt`, `BackgroundVocals.kt`, `BackgroundVocalsRustParityTest.kt` (whole-list batch call, UTF-16 offsets, wrapping `i32` word-start walk; Kotlin evaluates runtime `backing.any { it.isLetterOrDigit() }` for zero Unicode drift across JDK 21 and Android API 26+).
+  - Android instrumentation: `RustParityTest.kt` adds `syllableRuns`, `enhancedLrc`, `lyricAlignments`, and `backgroundVocals` asserting `NovaRust.wasUsed(...)`.
+- Verified results (independent verifier #71 passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`63 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 196 suites, `1711` tests, `0` failures/errors, `1` skipped (`GeniusTest`) — `shared:jvmTest` 45/228, `sharedUi:jvmTest` 16/114, `app:testDevDebugUnitTest` 135/1369.
+  - JVM Kotlin-reference (`-PnovaReference=true`): identical (45/228, 16/114, 135/1369, total `1711`, `0` fail/err, `1` skipped `GeniusTest`).
+  - Native `.so` checks (`app-dev-universal-debug.apk`): **35** identical `Java_*` symbols exported (`T`: 29 + 6 new) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `4a67b2fe1c3ef85b606adfee0ce240f92cdf549ae156060486bba5125335f842` (160,657,873 B)
+  - `app-dev-arm64-v8a-debug.apk`: `67a827c461eda4b9da92a678cdc1c59d918f6982ed67db0c4694a0c85e012c88` (103,615,689 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `f7114a482f47954f30de512b2cece41e99b73437894f9db997896bdab566b68b` (97,433,667 B)
+  - `app-dev-x86_64-debug.apk`: `4de454e0bf44b520e355408353708671a24ab7111c9251e9665686fdb0c071d6` (106,785,098 B)
+  - `app-dev-debug-androidTest.apk`: `3a464a5c4bfa164118b67a0c63677525d7eccc4fd7c6536a88dcb77fc3cc0020` (591,629 B)
+- Caveats / deferred: emulator `Medium_Phone` instrumentation deferred (no authorized device/emulator running). Non-blocking verifier observation (#71): `SyllableRunsRust.kt:50` and `EnhancedLrcRust.kt:32,41` pre-size `ArrayList(count)` before checking `count` against `buf.remaining()` minimum record bytes (safe for trusted Rust output).
+- Next remaining batches: `6b` (`loop_mix`), `6d` (`transition_planner`), `4a` (`QueueTimeline` index planners), `4b` (`QueueBuilder.orderForSmoothMix`), plus optional `3c`.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

@@ -18,6 +18,11 @@ object EnhancedLrc {
 
     /** Empty when [lrc] carries no word stamps — the caller can then fall back. */
     fun parse(lrc: String): List<LyricLine> {
+        val parsed = EnhancedLrcRust.parse(lrc) ?: return parseKotlin(lrc)
+        return if (parsed.isEmpty()) emptyList() else parsed.withInstrumentalGaps()
+    }
+
+    internal fun parseKotlin(lrc: String): List<LyricLine> {
         val rows = lrc.lineSequence()
             .mapNotNull { line -> LINE.matchEntire(line.trim()) }
             .map { match ->
@@ -78,6 +83,11 @@ object EnhancedLrc {
      * is the fix.
      */
     fun decodeEntities(text: String): String {
+        if ('&' !in text) return text
+        return EnhancedLrcRust.decodeEntities(text) ?: decodeEntitiesKotlin(text)
+    }
+
+    internal fun decodeEntitiesKotlin(text: String): String {
         if ('&' !in text) return text
         return text
             .replace(Regex("&#x([0-9a-fA-F]+);")) { codePoint(it, 16) }

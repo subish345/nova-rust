@@ -29,6 +29,12 @@ internal class TimedRun(val startMs: Long, val endMs: Long, val raw: String)
  *    own, so even a line that is one long split word is believed.
  */
 internal fun wordsFromRuns(runs: List<TimedRun>, spacingIsExplicit: Boolean = false): List<LyricWord> {
+    if (runs.isEmpty()) return emptyList()
+    return SyllableRunsRust.wordsFromRuns(runs, spacingIsExplicit)
+        ?: wordsFromRunsKotlin(runs, spacingIsExplicit)
+}
+
+internal fun wordsFromRunsKotlin(runs: List<TimedRun>, spacingIsExplicit: Boolean = false): List<LyricWord> {
     val glue = spacingIsExplicit || runs.any { run -> run.raw.any(Char::isWhitespace) }
 
     val words = ArrayList<LyricWord>()

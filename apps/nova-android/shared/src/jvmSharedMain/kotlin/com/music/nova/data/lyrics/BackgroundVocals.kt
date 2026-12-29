@@ -24,7 +24,12 @@ package com.music.nova.data.lyrics
  * the lead already says "this is the answer" without the punctuation being
  * taken away.
  */
-fun List<LyricLine>.withBackgroundVocals(): List<LyricLine> =
+fun List<LyricLine>.withBackgroundVocals(): List<LyricLine> {
+    if (isEmpty()) return this
+    return BackgroundVocalsRust.withBackgroundVocals(this) ?: withBackgroundVocalsKotlin()
+}
+
+internal fun List<LyricLine>.withBackgroundVocalsKotlin(): List<LyricLine> =
     map { it.splitTrailingBracket() }
 
 private fun LyricLine.splitTrailingBracket(): LyricLine {

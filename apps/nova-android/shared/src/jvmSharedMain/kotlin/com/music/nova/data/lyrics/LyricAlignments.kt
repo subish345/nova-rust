@@ -40,6 +40,14 @@ internal fun lineAlignments(
     singers: List<String?>,
     types: Map<String, String>,
 ): List<LyricAlignment> {
+    if (singers.isEmpty()) return emptyList()
+    return LyricAlignmentsRust.align(singers, types) ?: lineAlignmentsKotlin(singers, types)
+}
+
+internal fun lineAlignmentsKotlin(
+    singers: List<String?>,
+    types: Map<String, String>,
+): List<LyricAlignment> {
     var left = true
     var lastVoice: String? = null
     var rightward = 0
