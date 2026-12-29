@@ -33,7 +33,10 @@ object Mp4Sidx {
 
     private class Fragment(val offset: Int, var end: Int, val ticks: Long, val decodeTime: Long?)
 
-    fun ensure(bytes: ByteArray): ByteArray = runCatching { index(bytes) }.getOrNull() ?: bytes
+    fun ensure(bytes: ByteArray): ByteArray =
+        Mp4SidxRust.ensure(bytes) ?: ensureKotlin(bytes)
+
+    internal fun ensureKotlin(bytes: ByteArray): ByteArray = runCatching { index(bytes) }.getOrNull() ?: bytes
 
     private fun index(bytes: ByteArray): ByteArray? {
         val top = boxes(bytes)

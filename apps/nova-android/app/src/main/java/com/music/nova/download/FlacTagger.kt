@@ -53,6 +53,24 @@ object FlacTagger {
         out.toByteArray()
     }.getOrDefault(bytes)
 
+    internal fun tagKotlin(
+        bytes: ByteArray,
+        title: String,
+        artist: String,
+        album: String?,
+        lyrics: String?,
+        cover: ByteArray?,
+        coverMime: String,
+        wordLyrics: String? = null,
+    ): ByteArray = runCatching {
+        val done = headerKotlin(bytes, title, artist, album, lyrics, cover, coverMime, wordLyrics)
+            ?: return@runCatching bytes
+        val out = ByteArrayOutputStream(done.metadata.size + (bytes.size - done.audioStart))
+        out.write(done.metadata)
+        out.write(bytes, done.audioStart, bytes.size - done.audioStart)
+        out.toByteArray()
+    }.getOrDefault(bytes)
+
     /**
      * The finished metadata region to put in front of this file's frames, and
      * where those frames begin in the original.
@@ -74,6 +92,23 @@ object FlacTagger {
      *   the shape — in both cases the file is to be left exactly as it is.
      */
     fun header(
+        head: ByteArray,
+        title: String,
+        artist: String,
+        album: String?,
+        lyrics: String?,
+        cover: ByteArray?,
+        coverMime: String,
+        wordLyrics: String? = null,
+    ): Rewrite? = when (
+        val res = FlacTaggerRust.header(head, title, artist, album, lyrics, cover, coverMime, wordLyrics)
+    ) {
+        FlacTaggerRust.Result.Unchanged -> null
+        is FlacTaggerRust.Result.Rewritten -> res.rewrite
+        null -> headerKotlin(head, title, artist, album, lyrics, cover, coverMime, wordLyrics)
+    }
+
+    internal fun headerKotlin(
         head: ByteArray,
         title: String,
         artist: String,

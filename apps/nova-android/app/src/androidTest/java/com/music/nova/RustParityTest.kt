@@ -12,7 +12,11 @@ import com.music.nova.data.model.PlaylistMove
 import com.music.nova.data.model.Song
 import com.music.nova.data.model.VersionTimeMap
 import com.music.nova.data.model.playlistMoves
+import com.music.nova.download.FlacTagger
+import com.music.nova.download.Mp4Sidx
+import com.music.nova.download.WebmTagger
 import com.music.nova.playback.QueueWindow
+import java.io.ByteArrayOutputStream
 import com.music.nova.playback.smart.EnergySample
 import com.music.nova.playback.smart.TrackAnalysis
 import com.music.nova.rust.NovaRust
@@ -118,5 +122,41 @@ class RustParityTest {
         assertEquals("hi", lines[1].text)
         assertEquals("bye", lines[2].text)
         assertTrue(NovaRust.wasUsed("lyric_gaps"))
+    }
+
+    @Test fun mp4Sidx() {
+        fun u32(v: Long) = ByteArray(4) { (v shr (8 * (3 - it))).toByte() }
+        fun box(type: String, vararg parts: ByteArray): ByteArray {
+            val body = ByteArrayOutputStream().also { o -> parts.forEach(o::write) }.toByteArray()
+            return u32(8L + body.size) + type.toByteArray(Charsets.ISO_8859_1) + body
+        }
+        val mdhd = box("mdhd", u32(0), u32(0), u32(0), u32(48_000), u32(0), u32(0))
+        val tkhd = box("tkhd", u32(0), u32(0), u32(0), u32(1), u32(0), u32(0))
+        val moov = box("moov", box("trak", tkhd, box("mdia", mdhd)), box("mvex", box("trex", u32(0), u32(1), u32(1), u32(0), u32(0), u32(0))))
+        val trun = box("trun", u32(0x300), u32(1), u32(1536), u32(10))
+        val moof = box("moof", box("traf", box("tfhd", u32(0x20000), u32(1)), box("tfdt", u32(0), u32(0)), trun))
+        val input = box("ftyp", "iso6".toByteArray(), u32(0)) + moov + moof + box("mdat", ByteArray(10))
+        val output = Mp4Sidx.ensure(input)
+        assertTrue(output.size > input.size)
+        assertTrue(Mp4Sidx.ensure(output) === output)
+        assertTrue(NovaRust.wasUsed("mp4_sidx"))
+    }
+
+    @Test fun flacTagger() {
+        val streamInfo = byteArrayOf(0x80.toByte(), 0, 0, 34) + ByteArray(34)
+        val input = "fLaC".toByteArray(Charsets.US_ASCII) + streamInfo + ByteArray(16) { 7 }
+        val output = FlacTagger.tag(input, "T", "A", "Alb", "[00:01.00]Hi", byteArrayOf(1, 2, 3), "image/jpeg")
+        assertTrue(output.size > input.size)
+        assertEquals(input.size - 16, requireNotNull(FlacTagger.header(input, "T", "A", null, null, null, "image/jpeg")).audioStart)
+        assertTrue(NovaRust.wasUsed("flac_tagger"))
+    }
+
+    @Test fun webmTagger() {
+        val ebml = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0x84.toByte(), 0, 0, 0, 0)
+        val seg = byteArrayOf(0x18, 0x53.toByte(), 0x80.toByte(), 0x67, 0x01) + ByteArray(7) { 0xFF.toByte() }
+        val input = ebml + seg + ByteArray(16) { it.toByte() }
+        val output = WebmTagger.tag(input, "T", "A", null, "[00:01.00]Hi", byteArrayOf(4, 5), "image/png")
+        assertTrue(output.size > input.size)
+        assertTrue(NovaRust.wasUsed("webm_tagger"))
     }
 }

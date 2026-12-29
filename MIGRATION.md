@@ -68,6 +68,30 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats: `VersionTimeMap.encodedSegments` uses `LazyThreadSafetyMode.NONE` (non-blocking follow-up if shared across threads); no pixel diff run (no UI/layout changed); no physical ARM hardware run yet.
 - Next: Batch 5a (`mp4_boxes`, `mp4_sidx`, `flac_tagger`, `webm_tagger`), then Batch 3b/4/6/7.
 
+### Fourth verified batch (Batch 5a)
+
+- Ported pure binary container/tagger logic with zero new Cargo crates, zero `unsafe` blocks, zero `unwrap`/`expect`/`panic!` in non-test code, `catch_unwind` + `exception_check`/`exception_clear`, and pre-alloc bounds checks (`usize::try_from` before `try_reserve_exact`):
+  - `mp4_boxes`: `rust/src/mp4_boxes.rs` (internal helper, no JNI).
+  - `mp4_sidx`: `rust/src/mp4_sidx.rs`, `Mp4SidxRust.kt`, `Mp4Sidx.kt`, `Mp4SidxRustParityTest.kt`.
+  - `flac_tagger`: `rust/src/flac_tagger.rs`, `FlacTaggerRust.kt`, `FlacTagger.kt`, `FlacTaggerRustParityTest.kt`.
+  - `webm_tagger`: `rust/src/webm_tagger.rs`, `WebmTaggerRust.kt`, `WebmTagger.kt`, `WebmTaggerRustParityTest.kt`.
+  - Android instrumentation: `RustParityTest.kt` adds `mp4Sidx`, `flacTagger`, and `webmTagger` asserting `NovaRust.wasUsed(...)`.
+- Wire/safety design: 1-byte status prefix (`[0]` = unchanged/unsupported/malformed so `required` mode stays green while preserving the original `ByteArray` ref; `[1][payload...]` = splice/header/patch; `[2]` = WebM `head` prefix retry; `null` strictly reserved for JNI/wire error). Uses splice/prefix APIs (`mp4_sidx` splice, `flac_tagger` metadata prefix, `webm_tagger` `4096`-byte prefix + `fileSize`) to avoid copying full audio bodies across JNI; Kotlin pre-filters Unicode BMP `isBlank()` strings and encodes `US_ASCII` `coverMime`.
+- Verified results:
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`37 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 187 suites, `1688` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - JVM Kotlin-reference (`-PnovaReference=true`): 187 suites, `1688` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - Native `.so` checks (`app-dev-universal-debug.apk`): 14 `Java_*` symbols exported (`T`: 7 Batch 1 + 1 Batch 2 + 3 Batch 3a + 3 Batch 5a) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+  - Emulator `Medium_Phone` (API 35, `x86_64`, `-gpu software`): `RustParityTest` `10/10` PASS (`Time: 0.028`, `INSTRUMENTATION_CODE: -1`); cold launch smoke `1913ms`; 0 crashes/errors.
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `f3f6f1d59be3293e781b6cdb38a81e5b76ed6bc291fb305a2daf6032a8895e28`
+  - `app-dev-arm64-v8a-debug.apk`: `57a5ea9bd3ccd3b871a72bf3e4220d213471477017ac9a16dc8b26e18534c910`
+  - `app-dev-armeabi-v7a-debug.apk`: `c6e82c53f8eba380dafbd029e60faaa9ccdfdadfea0c1a19fad0ff19f7f5d290`
+  - `app-dev-x86_64-debug.apk`: `b84d0e41182579dbf74dfc1d2e6c7316e796df2bf3054252cb278d2124cf3f91`
+  - `app-dev-debug-androidTest.apk`: `d6d5ce6b2e654656bd7eff560fea6ec520b1dbbfd848b3de36d7da91d1b37140`
+- Caveats: temporary `Vec<i8>` <-> `Vec<u8>` duplicate buffers in `mp4_sidx`/`flac_tagger`/`webm_tagger` noted for future large-MP4 hardening; Batch 1 `catch_unwind`/`try_from` hardening and `VersionTimeMap` `LazyThreadSafetyMode.NONE` still deferred; no pixel diff run (no UI/layout changed); no physical ARM hardware run yet.
+- Next roadmap: Batch 5b (`Mp4Tagger`, `ManifestFile`, `OfflineDash`), Batch 3b (`SyllableRuns`, `LocalGroups` ID/sort, `BucketMath` counter ops, `TrackMatcher` dedicated batch), Batch 4 (queue/playback policy), Batch 6 (DSP/lyrics post-processing), Batch 7 (settings/backup/party/clock), Batch 8 (keep Compose/Media3/platform adapters in Kotlin), plus Batch 1 JNI hardening.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

@@ -56,6 +56,20 @@ object WebmTagger {
         /** The A2 form, under a name of this app's own — see [WORD_LYRICS_FIELD]. */
         wordLyrics: String? = null,
     ): ByteArray = runCatching {
+        WebmTaggerRust.tag(bytes, title, artist, album, lyrics, cover, coverMime, wordLyrics)
+            ?: insert(bytes, buildTail(title, artist, album, lyrics, cover, coverMime, wordLyrics))
+    }.getOrDefault(bytes)
+
+    internal fun tagKotlin(
+        bytes: ByteArray,
+        title: String,
+        artist: String,
+        album: String?,
+        lyrics: String?,
+        cover: ByteArray?,
+        coverMime: String,
+        wordLyrics: String? = null,
+    ): ByteArray = runCatching {
         insert(bytes, buildTail(title, artist, album, lyrics, cover, coverMime, wordLyrics))
     }.getOrDefault(bytes)
 
