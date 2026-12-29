@@ -6,6 +6,7 @@ mod discovery;
 mod enhanced_lrc;
 mod eq_curve;
 mod flac_tagger;
+mod loop_mix;
 mod lrc;
 mod lyric_alignments;
 mod lyric_gaps;

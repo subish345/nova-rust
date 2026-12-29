@@ -26,10 +26,14 @@ import com.music.nova.download.WebmTagger
 import com.music.nova.playback.EqualizerPreset
 import com.music.nova.playback.QueueWindow
 import com.music.nova.playback.manualCurve
+import com.music.nova.playback.smart.CurveWindow
 import com.music.nova.playback.smart.EnergySample
+import com.music.nova.playback.smart.LEVEL_FRAME_RATE
+import com.music.nova.playback.smart.LoopMix
 import com.music.nova.playback.smart.TrackAnalysis
 import com.music.nova.playback.smart.TransitionTier
 import com.music.nova.playback.smart.assessTransitionTier
+import com.music.nova.playback.smart.levelFromRms
 import com.music.nova.playback.smart.resolveMixOutAnchor
 import com.music.nova.rust.NovaRust
 import java.io.ByteArrayOutputStream
@@ -260,5 +264,27 @@ class RustParityTest {
         assertEquals("lead words", line.text)
         assertEquals("(echoed)", line.background?.text)
         assertTrue(NovaRust.wasUsed("background_vocals"))
+    }
+
+    @Test fun loopMix() {
+        val loud = levelFromRms(0.3).toFloat()
+        fun track(bpm: Double, duration: Double) = TrackAnalysis(
+            status = TrackAnalysis.STATUS_READY,
+            duration = duration,
+            bpm = bpm,
+            beatInterval = 60.0 / bpm,
+            beatConfidence = 0.85,
+            downbeats = listOf(0.5),
+            firstBeat = 0.5,
+            levelWindows = listOf(
+                CurveWindow(0.0, LEVEL_FRAME_RATE, FloatArray((duration * LEVEL_FRAME_RATE).toInt()) { loud }),
+            ),
+        )
+        val plan = requireNotNull(
+            LoopMix.plan(track(120.0, 200.0), 200.0, track(124.0, 180.0), 180.0, 0.0, emptyList(), emptyList()),
+        )
+        val clock = LoopMix.Clock(plan)
+        assertEquals(clock.beats + clock.settleBeats + 1, clock.beatTimes.size)
+        assertTrue(NovaRust.wasUsed("loop_mix"))
     }
 }

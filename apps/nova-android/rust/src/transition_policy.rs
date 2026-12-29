@@ -11,46 +11,46 @@ use jni::objects::{JDoubleArray, JIntArray, JObject};
 use jni::sys::{jboolean, jdouble, jdoubleArray, JNI_FALSE};
 use jni::JNIEnv;
 
-const MIN_BEATMATCH_CONFIDENCE: f64 = 0.55;
-const MIN_DJ_CONFIDENCE: f64 = 0.2;
-const MIN_BPM: f64 = 40.0;
-const MAX_BPM: f64 = 220.0;
-const MIN_INCOMING_RATE: f64 = 0.9;
-const MAX_INCOMING_RATE: f64 = 1.25;
-const VOCAL_ACTIVE_THRESHOLD: f64 = 0.25;
-const MAX_DISCARDED_MUSIC_SECONDS: f64 = 12.0;
+pub(crate) const MIN_BEATMATCH_CONFIDENCE: f64 = 0.55;
+pub(crate) const MIN_DJ_CONFIDENCE: f64 = 0.2;
+pub(crate) const MIN_BPM: f64 = 40.0;
+pub(crate) const MAX_BPM: f64 = 220.0;
+pub(crate) const MIN_INCOMING_RATE: f64 = 0.9;
+pub(crate) const MAX_INCOMING_RATE: f64 = 1.25;
+pub(crate) const VOCAL_ACTIVE_THRESHOLD: f64 = 0.25;
+pub(crate) const MAX_DISCARDED_MUSIC_SECONDS: f64 = 12.0;
 const AUDIBLE_ENERGY_FRACTION: f64 = 0.1;
 
 // Mix-in candidate type codes.
-const IN_TYPE_MAIN_DROP: i32 = 1;
-const IN_TYPE_INTRO_DROP: i32 = 2;
-const IN_TYPE_PICKUP: i32 = 3;
-const IN_TYPE_PHRASE: i32 = 4;
+pub(crate) const IN_TYPE_MAIN_DROP: i32 = 1;
+pub(crate) const IN_TYPE_INTRO_DROP: i32 = 2;
+pub(crate) const IN_TYPE_PICKUP: i32 = 3;
+pub(crate) const IN_TYPE_PHRASE: i32 = 4;
 
 // Mix-out candidate type codes.
-const OUT_TYPE_ENERGY_CLIFF: i32 = 1;
-const OUT_TYPE_INTERIOR_MIX_OUT: i32 = 2;
-const OUT_TYPE_OUTRO_START: i32 = 3;
-const OUT_TYPE_CONTENT_END: i32 = 4;
+pub(crate) const OUT_TYPE_ENERGY_CLIFF: i32 = 1;
+pub(crate) const OUT_TYPE_INTERIOR_MIX_OUT: i32 = 2;
+pub(crate) const OUT_TYPE_OUTRO_START: i32 = 3;
+pub(crate) const OUT_TYPE_CONTENT_END: i32 = 4;
 
 // Fallback source identifiers emitted in rankMixOutCandidates output.
-const FALLBACK_SRC_ENERGY_CLIFF: f64 = -1.0;
-const FALLBACK_SRC_OUTRO_START: f64 = -2.0;
-const FALLBACK_SRC_CONTENT_END: f64 = -3.0;
+pub(crate) const FALLBACK_SRC_ENERGY_CLIFF: f64 = -1.0;
+pub(crate) const FALLBACK_SRC_OUTRO_START: f64 = -2.0;
+pub(crate) const FALLBACK_SRC_CONTENT_END: f64 = -3.0;
 
 // TransitionTier ordinals.
-const TIER_BEATMATCHED: f64 = 0.0;
-const TIER_DJ_ASSISTED: f64 = 1.0;
-const TIER_PLAIN_CROSSFADE: f64 = 2.0;
+pub(crate) const TIER_BEATMATCHED: f64 = 0.0;
+pub(crate) const TIER_DJ_ASSISTED: f64 = 1.0;
+pub(crate) const TIER_PLAIN_CROSSFADE: f64 = 2.0;
 
 // Policy reason bitmask (Kotlin reconstructs exact ordering).
-const REASON_OUTGOING_TEMPO: u32 = 1 << 0;
-const REASON_INCOMING_TEMPO: u32 = 1 << 1;
-const REASON_BEAT_CONFIDENCE: u32 = 1 << 2;
-const REASON_TEMPO_DISTANCE: u32 = 1 << 3;
+pub(crate) const REASON_OUTGOING_TEMPO: u32 = 1 << 0;
+pub(crate) const REASON_INCOMING_TEMPO: u32 = 1 << 1;
+pub(crate) const REASON_BEAT_CONFIDENCE: u32 = 1 << 2;
+pub(crate) const REASON_TEMPO_DISTANCE: u32 = 1 << 3;
 
 #[inline]
-fn or_zero(value: f64) -> f64 {
+pub(crate) fn or_zero(value: f64) -> f64 {
     if value.is_finite() {
         value
     } else {
@@ -60,7 +60,7 @@ fn or_zero(value: f64) -> f64 {
 
 /// Matches `kotlin.math.max(Double, Double)`: propagates NaN and prefers `+0.0` over `-0.0`.
 #[inline]
-fn kotlin_max(a: f64, b: f64) -> f64 {
+pub(crate) fn kotlin_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a.total_cmp(&b) == Ordering::Less {
@@ -72,7 +72,7 @@ fn kotlin_max(a: f64, b: f64) -> f64 {
 
 /// Matches `kotlin.math.min(Double, Double)`: propagates NaN and prefers `-0.0` over `+0.0`.
 #[inline]
-fn kotlin_min(a: f64, b: f64) -> f64 {
+pub(crate) fn kotlin_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a.total_cmp(&b) == Ordering::Greater {
@@ -84,7 +84,7 @@ fn kotlin_min(a: f64, b: f64) -> f64 {
 
 /// Matches JVM `Double.compare`: NaN sorts equal and greater than `+Infinity`, `-0.0 < +0.0`.
 #[inline]
-fn jvm_f64_cmp(a: f64, b: f64) -> Ordering {
+pub(crate) fn jvm_f64_cmp(a: f64, b: f64) -> Ordering {
     match (a.is_nan(), b.is_nan()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,
@@ -114,7 +114,7 @@ fn mix_out_type_score(code: i32) -> f64 {
     }
 }
 
-fn align_tempo_octave(outgoing_bpm: f64, incoming_bpm: f64) -> f64 {
+pub(crate) fn align_tempo_octave(outgoing_bpm: f64, incoming_bpm: f64) -> f64 {
     if outgoing_bpm <= 0.0
         || incoming_bpm <= 0.0
         || !outgoing_bpm.is_finite()
@@ -132,7 +132,7 @@ fn align_tempo_octave(outgoing_bpm: f64, incoming_bpm: f64) -> f64 {
     aligned
 }
 
-fn stretch_reachable(outgoing_bpm: f64, incoming_bpm: f64) -> bool {
+pub(crate) fn stretch_reachable(outgoing_bpm: f64, incoming_bpm: f64) -> bool {
     if outgoing_bpm <= 0.0 || incoming_bpm <= 0.0 {
         return false;
     }
@@ -140,7 +140,12 @@ fn stretch_reachable(outgoing_bpm: f64, incoming_bpm: f64) -> bool {
     rate.is_finite() && (MIN_INCOMING_RATE - 1e-9..=MAX_INCOMING_RATE + 1e-9).contains(&rate)
 }
 
-fn vocal_activity_between(curve_times: &[f64], mask: &[f64], start: f64, end: f64) -> Option<f64> {
+pub(crate) fn vocal_activity_between(
+    curve_times: &[f64],
+    mask: &[f64],
+    start: f64,
+    end: f64,
+) -> Option<f64> {
     if mask.is_empty() || mask.len() != curve_times.len() || end <= start {
         return None;
     }
@@ -170,7 +175,7 @@ fn has_nearest_value(values: &[f64], target: f64, tolerance: f64) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn simultaneous_vocal_fraction(
+pub(crate) fn simultaneous_vocal_fraction(
     out_mask: &[f64],
     out_times: &[f64],
     in_mask: &[f64],
@@ -273,7 +278,7 @@ fn audible_seconds_between(times: &[f64], energies: &[f64], start: f64, end: f64
 }
 
 #[allow(clippy::too_many_arguments)]
-fn rank_mix_in_candidates(
+pub(crate) fn rank_mix_in_candidates(
     cand_times: &[f64],
     cand_scores: &[f64],
     cand_types: &[i32],
@@ -359,7 +364,7 @@ fn resolve_content_end(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn rank_mix_out_candidates(
+pub(crate) fn rank_mix_out_candidates(
     cand_times: &[f64],
     cand_scores: &[f64],
     cand_types: &[i32],
@@ -464,7 +469,7 @@ fn rank_mix_out_candidates(
     Some(out)
 }
 
-fn assess_transition_tier(
+pub(crate) fn assess_transition_tier(
     outgoing_bpm: f64,
     incoming_bpm: f64,
     outgoing_confidence: f64,
@@ -513,7 +518,7 @@ fn assess_transition_tier(
     [tier, reasons as f64, floor_conf]
 }
 
-fn read_jdoubles(env: &JNIEnv, array: &JDoubleArray) -> Option<Vec<f64>> {
+pub(crate) fn read_jdoubles(env: &JNIEnv, array: &JDoubleArray) -> Option<Vec<f64>> {
     let len = usize::try_from(env.get_array_length(array).ok()?).ok()?;
     let mut buf = Vec::new();
     buf.try_reserve_exact(len).ok()?;
@@ -524,7 +529,7 @@ fn read_jdoubles(env: &JNIEnv, array: &JDoubleArray) -> Option<Vec<f64>> {
     Some(buf)
 }
 
-fn read_jints(env: &JNIEnv, array: &JIntArray) -> Option<Vec<i32>> {
+pub(crate) fn read_jints(env: &JNIEnv, array: &JIntArray) -> Option<Vec<i32>> {
     let len = usize::try_from(env.get_array_length(array).ok()?).ok()?;
     let mut buf = Vec::new();
     buf.try_reserve_exact(len).ok()?;
@@ -535,7 +540,10 @@ fn read_jints(env: &JNIEnv, array: &JIntArray) -> Option<Vec<i32>> {
     Some(buf)
 }
 
-fn finish_doubles(env: &JNIEnv, result: std::thread::Result<Option<Vec<f64>>>) -> jdoubleArray {
+pub(crate) fn finish_doubles(
+    env: &JNIEnv,
+    result: std::thread::Result<Option<Vec<f64>>>,
+) -> jdoubleArray {
     let produced = match result {
         Ok(Some(values)) => i32::try_from(values.len()).ok().and_then(|len| {
             let out = env.new_double_array(len).ok()?;

@@ -173,6 +173,35 @@ object LoopMix {
         /** Filled with why there is no plan, when there isn't one. */
         why: StringBuilder? = null,
     ): Plan? {
+        val result = LoopMixRust.planWithClock(
+            out = out,
+            outDuration = outDuration,
+            inn = inn,
+            inDuration = inDuration,
+            earliestOutSec = earliestOutSec,
+            sungOut = sungOut,
+            sungIn = sungIn,
+            outVideo = outVideo,
+            inVideo = inVideo,
+        ) ?: return planKotlin(
+            out, outDuration, inn, inDuration, earliestOutSec, sungOut, sungIn, outVideo, inVideo, why,
+        )
+        if (result.plan == null && result.rejection != null) why?.append(result.rejection)
+        return result.plan
+    }
+
+    internal fun planKotlin(
+        out: TrackAnalysis,
+        outDuration: Double,
+        inn: TrackAnalysis,
+        inDuration: Double,
+        earliestOutSec: Double,
+        sungOut: List<Span>? = null,
+        sungIn: List<Span>? = null,
+        outVideo: Boolean = false,
+        inVideo: Boolean = false,
+        why: StringBuilder? = null,
+    ): Plan? {
         if (outVideo || inVideo) return null.also { why?.append("a music video") }
         val outGrid = constantGrid(out) ?: return null.also { why?.append("no grid on the outgoing song") }
         val inGrid = constantGrid(inn) ?: return null.also { why?.append("no grid on the incoming song") }
@@ -360,7 +389,7 @@ object LoopMix {
                     }
                     if (touching.isEmpty()) return Clean(loop.start, loop.end, bars, 0.0, Check.LYRICS)
                     // Only the guessed tails of open lines reach it: the mask decides those.
-                    val mask = maskStats(analysis.vocalWindows, loop.start - beatSec, loop.end)
+                    val mask = maskStatsKotlin(analysis.vocalWindows, loop.start - beatSec, loop.end)
                     if (mask == null) {
                         count.unmasked++
                         continue
@@ -371,7 +400,7 @@ object LoopMix {
                     }
                     return Clean(loop.start, loop.end, bars, mask.share, Check.LYRICS_AND_MASK)
                 }
-                val mask = maskStats(analysis.vocalWindows, loop.start - beatSec, loop.end)
+                val mask = maskStatsKotlin(analysis.vocalWindows, loop.start - beatSec, loop.end)
                 if (mask == null) {
                     count.unmasked++
                     continue
@@ -442,6 +471,11 @@ object LoopMix {
      * run; null when its windows cover under [MIN_MASK_COVERAGE] of it.
      */
     fun maskStats(windows: List<CurveWindow>, from: Double, to: Double): MaskStats? {
+        val raw = LoopMixRust.maskStats(windows, from, to) ?: return maskStatsKotlin(windows, from, to)
+        return if (raw[0] == 0.0) null else MaskStats(raw[1], raw[2])
+    }
+
+    internal fun maskStatsKotlin(windows: List<CurveWindow>, from: Double, to: Double): MaskStats? {
         var sung = 0
         var n = 0
         var covered = 0.0
@@ -479,7 +513,10 @@ object LoopMix {
      * until the next line (at most [LYRIC_OPEN_LINE_SEC]), which can only make a
      * loop pickier, never let a word through.
      */
-    fun sungSpans(lines: List<Line>): List<Span> {
+    fun sungSpans(lines: List<Line>): List<Span> =
+        LoopMixRust.sungSpans(lines) ?: sungSpansKotlin(lines)
+
+    internal fun sungSpansKotlin(lines: List<Line>): List<Span> {
         val sorted = lines.sortedBy { it.timeMs }
         val spans = ArrayList<Span>()
         for ((index, line) in sorted.withIndex()) {
@@ -505,11 +542,13 @@ object LoopMix {
      * reaches its loop start. Every time here is seconds after t0.
      */
     class Clock(val plan: Plan) {
+        private val nativeClock = LoopMixRust.buildClock(plan)
+
         /** Beats of the mix proper, in outgoing beats; then the incoming song's settle. */
         val beats: Int = plan.totalBars * 4
-        val settleBeats: Int = (SETTLE_BARS * 4 / plan.fold).roundToInt()
-        val rampFrom: Int = plan.enterBars * 4
-        val rampTo: Int = (plan.enterBars + plan.rampBars) * 4
+        val settleBeats: Int = nativeClock?.settleBeats ?: (SETTLE_BARS * 4 / plan.fold).roundToInt()
+        val rampFrom: Int = nativeClock?.rampFrom ?: plan.enterBars * 4
+        val rampTo: Int = nativeClock?.rampTo ?: (plan.enterBars + plan.rampBars) * 4
 
         /** Master tempo during outgoing beat [k]. */
         fun tempo(k: Int): Double = when {
@@ -522,7 +561,9 @@ object LoopMix {
         }
 
         /** Beat k of the mix, for k in 0..beats + settleBeats. */
-        val beatTimes: DoubleArray = DoubleArray(beats + settleBeats + 1).also { times ->
+        val beatTimes: DoubleArray = nativeClock?.beatTimes ?: buildBeatTimesKotlin()
+
+        private fun buildBeatTimesKotlin(): DoubleArray = DoubleArray(beats + settleBeats + 1).also { times ->
             for (k in 0 until beats + settleBeats) times[k + 1] = times[k] + 60 / tempo(k)
         }
 

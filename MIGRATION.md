@@ -182,6 +182,26 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats / deferred: emulator `Medium_Phone` instrumentation deferred (no authorized device/emulator running). Non-blocking verifier observation (#71): `SyllableRunsRust.kt:50` and `EnhancedLrcRust.kt:32,41` pre-size `ArrayList(count)` before checking `count` against `buf.remaining()` minimum record bytes (safe for trusted Rust output).
 - Next remaining batches: `6b` (`loop_mix`), `6d` (`transition_planner`), `4a` (`QueueTimeline` index planners), `4b` (`QueueBuilder.orderForSmoothMix`), plus optional `3c`.
 
+### Ninth verified batch (Batch 6b)
+
+- Ported `LoopMix.kt` (`loop_mix`) offline across 8 files (4 modified, 4 new) with zero new Cargo crates, AGPLv3 sec. 13 license header preserved (`Copyright (C) 2026 Kushagra Singh`; port of `loopMix.ts` / AutoMix by David Finnegan), `unsafe = 0`, zero non-test `.unwrap()`/`.expect()`/`panic!`/`unimplemented!`/`todo!` across all 23 `rust/src/*.rs`, all **39 `extern "system"` fns** wrapped in `catch_unwind` + `exception_check`/`exception_clear`, 8 KiB chunked `read_jfloats`/`read_jbooleans`/`read_jlongs`, and `*Kotlin` fallbacks preserved:
+  - `rust/src/lib.rs` (`mod loop_mix;`), `rust/src/transition_policy.rs` (`pub(crate)` visibility promotions only per #69, zero behavior change), `rust/src/loop_mix.rs` (`nativeSungSpans`, `nativeMaskStats`, `nativeBuildClock`, `nativePlanWithClock`; zero strings cross JNI; exact JVM `kotlin_round_to_int` handling `0.49999999999999994 -> 0`, `-1.5 -> -1`, `0.5 -> 1`, `NaN -> 0`; `f32 -> f64` before `rms_from_level` and strict `>` `VOCAL_ACTIVE_THRESHOLD`; `mask_stats` last-window `fps` & additive coverage; `nearest` `<=` earlier tie-break; `minBy` `[1.0, 2.0, 0.5]` strict `<`; stable `sort_by_key`; `jvm_f64_cmp` sort; `first_clean` skipping `mask_stats` when `sung` has no touching span; finite/progress guard in `loops_between`; non-null status prefix on rejections; full `beatTimes` returned once per setup so playback ticks stay in Kotlin).
+  - `shared/src/{commonMain,jvmSharedMain}/kotlin/com/music/nova/playback/smart/LoopMixRust.kt`, `LoopMix.kt` (retains `planKotlin`/`maskStatsKotlin`/`sungSpansKotlin`/`buildBeatTimesKotlin`), `LoopMixRustParityTest.kt` (3 tests incl. multi-chunk `8500` lines + `3000` floats, overlapping windows, strict `>`, `0.49999999999999994`, NaN bounds, steep ramp `100->141`, exact `why`, energy fallback, `LYRICS_AND_MASK`, standalone `Clock` folds, `NovaRust.wasUsed("loop_mix")` under `required`).
+  - Android instrumentation: `RustParityTest.kt` adds `loopMix()`.
+- Verified results (independent verifier #74 passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`67 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 197 suites, `1714` tests, `0` failures/errors, `1` skipped (`GeniusTest`) — `shared:jvmTest` 46/231 (`LoopMixRustParityTest` 3/3, `LoopMixTest` 20/20), `sharedUi:jvmTest` 16/114, `app:testDevDebugUnitTest` 135/1369.
+  - JVM Kotlin-reference (`-PnovaReference=true`): identical (46/231, 16/114, 135/1369, total `1714`, `0` fail/err, `1` skipped `GeniusTest`).
+  - Native `.so` checks (`app-dev-universal-debug.apk`): **39** identical `Java_*` symbols exported (`T`: 35 + 4 new) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `0a6c25e22e7721918da4c48d6f3b802ca267d3d81eec30604931ec5df8d315d1` (160,728,017 B)
+  - `app-dev-arm64-v8a-debug.apk`: `75cbf84fd85b425f82826c7a30ada0ea3b67dd381fb2f0000e1eec75d7a64b8c` (103,645,249 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `7a659df3529fd26f7e551fe9df4933fbf03a0254aec73adc0907c7f79d707bbc` (97,456,683 B)
+  - `app-dev-x86_64-debug.apk`: `104577f273fb17687fce75fe5fe0f4129a84c9bccd9ad34fb582b9d077a77ba5` (106,822,474 B)
+  - `app-dev-debug-androidTest.apk`: `1603de0fb1d85ba03e8b08caf26fd99469a73eaf6c1a197b5c0d2949d2b3935c` (592,290 B)
+- Caveats / deferred / non-blocking notes (#74): emulator `Medium_Phone` instrumentation deferred (no authorized device/emulator running); `LoopMix.plan` drops `result.clock` and `LoopMix.Clock` calls `nativeBuildClock` once per plan setup (still zero per-tick JNI, identical `ClockData`); `LoopMixRust.kt:55-56` relies on trusted Rust `count` before `ArrayList(count)` (same note as Batch 3b).
+- Next remaining batches: `4a+4b` (`QueueTimeline`, `QueueBuilder.orderForSmoothMix`), `6d` (`transition_planner`), plus optional `3c`.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.
