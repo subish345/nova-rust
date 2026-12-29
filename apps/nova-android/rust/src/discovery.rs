@@ -9,6 +9,9 @@ use std::ptr;
 // Return [kind, value] to the JVM. Use wrapping arithmetic for Kotlin Long
 // parity with future or malformed timestamps, including in Rust debug builds.
 fn refresh(now: i64, start: i64, timestamps: &[i64], limit: i32, cooldown: i64) -> [i64; 2] {
+    if limit <= 0 {
+        return [2, 0];
+    }
     let mut today = 0;
     let mut latest = i64::MIN;
     for &time in timestamps {
@@ -28,17 +31,20 @@ fn refresh(now: i64, start: i64, timestamps: &[i64], limit: i32, cooldown: i64) 
     [0, i64::from(limit - today)]
 }
 
-fn prune(timestamps: &[i64], cutoff: i64) -> Vec<i64> {
+fn prune(timestamps: &[i64], cutoff: i64) -> Option<Vec<i64>> {
     // Preserve input order and duplicates, even for a clock that moved backwards.
-    let mut kept: Vec<_> = timestamps
-        .iter()
-        .copied()
-        .rev()
-        .filter(|&t| t >= cutoff)
-        .take(12)
-        .collect();
+    let mut kept = Vec::new();
+    kept.try_reserve_exact(12).ok()?;
+    for &t in timestamps.iter().rev() {
+        if t >= cutoff {
+            kept.push(t);
+            if kept.len() == 12 {
+                break;
+            }
+        }
+    }
     kept.reverse();
-    kept
+    Some(kept)
 }
 
 fn listening_pattern(hours: &[i64]) -> i32 {
@@ -103,14 +109,17 @@ fn acoustics(records: &[f64]) -> Option<[f64; 2]> {
 }
 
 fn read_longs(env: &JNIEnv, input: &JLongArray) -> Option<Vec<i64>> {
-    let size = env.get_array_length(input).ok()? as usize;
-    let mut values = vec![0; size];
+    let size = usize::try_from(env.get_array_length(input).ok()?).ok()?;
+    let mut values = Vec::new();
+    values.try_reserve_exact(size).ok()?;
+    values.resize(size, 0);
     env.get_long_array_region(input, 0, &mut values).ok()?;
     Some(values)
 }
 
 fn write_longs(env: &JNIEnv, values: &[i64]) -> Option<jlongArray> {
-    let array = env.new_long_array(values.len().try_into().ok()?).ok()?;
+    let len = i32::try_from(values.len()).ok()?;
+    let array = env.new_long_array(len).ok()?;
     env.set_long_array_region(&array, 0, values).ok()?;
     Some(array.into_raw())
 }
@@ -125,9 +134,19 @@ pub extern "system" fn Java_com_music_nova_data_DiscoveryRust_nativeRefresh(
     limit: jint,
     cooldown: jlong,
 ) -> jlongArray {
-    read_longs(&env, &times)
-        .and_then(|values| write_longs(&env, &refresh(now, start, &values, limit, cooldown)))
-        .unwrap_or(ptr::null_mut())
+    let run = std::panic::catch_unwind(|| -> Option<jlongArray> {
+        let values = read_longs(&env, &times)?;
+        write_longs(&env, &refresh(now, start, &values, limit, cooldown))
+    });
+    match run {
+        Ok(Some(array)) => array,
+        Ok(None) | Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            ptr::null_mut()
+        }
+    }
 }
 
 #[no_mangle]
@@ -137,9 +156,20 @@ pub extern "system" fn Java_com_music_nova_data_DiscoveryRust_nativePrune(
     times: JLongArray,
     cutoff: jlong,
 ) -> jlongArray {
-    read_longs(&env, &times)
-        .and_then(|values| write_longs(&env, &prune(&values, cutoff)))
-        .unwrap_or(ptr::null_mut())
+    let run = std::panic::catch_unwind(|| -> Option<jlongArray> {
+        let values = read_longs(&env, &times)?;
+        let kept = prune(&values, cutoff)?;
+        write_longs(&env, &kept)
+    });
+    match run {
+        Ok(Some(array)) => array,
+        Ok(None) | Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            ptr::null_mut()
+        }
+    }
 }
 
 #[no_mangle]
@@ -148,7 +178,19 @@ pub extern "system" fn Java_com_music_nova_data_DiscoveryRust_nativeListeningPat
     _: JObject,
     hours: JLongArray,
 ) -> jint {
-    read_longs(&env, &hours).map_or(-1, |values| listening_pattern(&values))
+    let run = std::panic::catch_unwind(|| -> Option<jint> {
+        let values = read_longs(&env, &hours)?;
+        Some(listening_pattern(&values))
+    });
+    match run {
+        Ok(Some(value)) => value,
+        Ok(None) | Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            -1
+        }
+    }
 }
 
 #[no_mangle]
@@ -157,20 +199,31 @@ pub extern "system" fn Java_com_music_nova_data_DiscoveryRust_nativeAcoustics(
     _: JObject,
     records: JDoubleArray,
 ) -> jdoubleArray {
-    let result = || -> Option<jdoubleArray> {
-        let len = env.get_array_length(&records).ok()?;
+    let run = std::panic::catch_unwind(|| -> Option<jdoubleArray> {
+        let len = usize::try_from(env.get_array_length(&records).ok()?).ok()?;
         if len % 3 != 0 {
             return None;
         }
-        let mut values = vec![0.0; len as usize];
+        let mut values = Vec::new();
+        values.try_reserve_exact(len).ok()?;
+        values.resize(len, 0.0);
         env.get_double_array_region(&records, 0, &mut values).ok()?;
         let summary = acoustics(&values);
         let output = summary.as_ref().map_or(&[][..], |pair| pair.as_slice());
-        let array = env.new_double_array(output.len() as i32).ok()?;
+        let out_len = i32::try_from(output.len()).ok()?;
+        let array = env.new_double_array(out_len).ok()?;
         env.set_double_array_region(&array, 0, output).ok()?;
         Some(array.into_raw())
-    };
-    result().unwrap_or(ptr::null_mut())
+    });
+    match run {
+        Ok(Some(array)) => array,
+        Ok(None) | Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            ptr::null_mut()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -183,12 +236,17 @@ mod tests {
         assert_eq!(refresh(100_000, 0, &[40_000, 1], 3, 60_000), [0, 1]);
         assert_eq!(refresh(100_000, 0, &[0, 1, 99_999], 3, 60_000), [2, 0]);
         assert_eq!(refresh(0, 0, &[1], 3, 60_000), [1, 61]);
+        for limit in [0, -1, i32::MIN] {
+            assert_eq!(refresh(100_000, 50_000, &[], limit, 60_000), [2, 0]);
+            assert_eq!(refresh(100_000, 50_000, &[10_000], limit, 60_000), [2, 0]);
+            assert_eq!(refresh(100_000, 50_000, &[60_000], limit, 60_000), [2, 0]);
+        }
     }
 
     #[test]
     fn retain_last_twelve_in_input_order() {
         let times: Vec<_> = (0..20).rev().collect();
-        assert_eq!(prune(&times, 3), times[5..17]);
+        assert_eq!(prune(&times, 3).unwrap(), times[5..17]);
     }
 
     #[test]

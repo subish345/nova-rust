@@ -92,6 +92,30 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
 - Caveats: temporary `Vec<i8>` <-> `Vec<u8>` duplicate buffers in `mp4_sidx`/`flac_tagger`/`webm_tagger` noted for future large-MP4 hardening; Batch 1 `catch_unwind`/`try_from` hardening and `VersionTimeMap` `LazyThreadSafetyMode.NONE` still deferred; no pixel diff run (no UI/layout changed); no physical ARM hardware run yet.
 - Next roadmap: Batch 5b (`Mp4Tagger`, `ManifestFile`, `OfflineDash`), Batch 3b (`SyllableRuns`, `LocalGroups` ID/sort, `BucketMath` counter ops, `TrackMatcher` dedicated batch), Batch 4 (queue/playback policy), Batch 6 (DSP/lyrics post-processing), Batch 7 (settings/backup/party/clock), Batch 8 (keep Compose/Media3/platform adapters in Kotlin), plus Batch 1 JNI hardening.
 
+### Fifth verified batch (Hardening 1h)
+
+- Hardened Batch 1–5a JNI boundaries, byte-buffer handling, and lazy thread safety across 8 files with zero new Cargo crates, zero `unsafe` blocks, zero non-test `.unwrap()`/`.expect()`/`panic!`/`unimplemented!`/`todo!`, and no UI/API/behavior changes:
+  - `rust/src/queue.rs`: `catch_unwind` + `exception_check`/`exception_clear` on `nativeOrder`; `usize::try_from(end - first)`, `u32::try_from(i.checked_add(1)?)`, `i32::try_from(order.len())`; unit assertions for negative `first`/`end` and `i32::MAX` empty range.
+  - `rust/src/discovery.rs`: `catch_unwind` + `exception_check`/`exception_clear` on all 4 JNI entry points (`-1` sentinel preserved on `nativeListeningPattern`); `if limit <= 0 { return [2, 0]; }` matching `DailyDiscovery.kt:176` (`todays.size >= limit`); `usize::try_from` + `try_reserve_exact` + `resize` (modulo-3 check before alloc in `nativeAcoustics`); `i32::try_from` on output lengths; `prune` returns `Option<Vec<i64>>` via `try_reserve_exact(12)`; unit assertions for `limit` in `[0, -1, i32::MIN]`.
+  - `rust/src/lrc.rs`: `catch_unwind` + `exception_check`/`exception_clear` on `nativeStage`; `usize::try_from` + `try_reserve_exact` + `resize`; `stamps` returns `Option<Vec<[i32; 3]>>` with `try_reserve(1)`, checked `offset`, and `row_offsets` using `checked_add` + `i32::try_from`; unit test `row_offsets_reject_i32_and_usize_overflow`.
+  - `rust/src/lyrics.rs`: added `exception_check`/`exception_clear` on `render` JNI; `usize::try_from` + `try_reserve_exact` + `resize`; `i32::try_from(result.len())`; `try_reserve(1)` on `words`/`lines` and `try_reserve_exact(text.len())` on `out`.
+  - `rust/src/flac_tagger.rs`, `rust/src/mp4_sidx.rs`, `rust/src/webm_tagger.rs`: shared `pub(crate) read_jbytes`/`write_jbytes` using `usize::try_from`, `try_reserve_exact`, `i32::try_from`, and an 8 KiB stack chunk (`[0i8; 8192]`) eliminating full-buffer `Vec<i8>` <-> `Vec<u8>` duplication; static `&[0u8]`/`&[2u8]` sentinels.
+  - `shared/src/commonMain/kotlin/com/music/nova/data/model/VersionTimeMap.kt`: `LazyThreadSafetyMode.NONE` -> `LazyThreadSafetyMode.PUBLICATION` (line 24).
+- Verified results (independent verifier passed static, Rust, XML, APK SHA-256, and `.so` checks):
+  - Safety audit across all 13 `rust/src/*.rs`: `unsafe=0`, zero non-test `unwrap`/`expect`/`panic!`, all 14 `extern "system"` functions protected with `catch_unwind` + `exception_check`/`exception_clear`.
+  - Rust: `cargo fmt --check`, `cargo test --locked --offline` (`38 passed; 0 failed`), `cargo clippy --locked --offline --all-targets -- -D warnings` all PASS.
+  - JVM native-required: 187 suites, `1688` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - JVM Kotlin-reference (`-PnovaReference=true`): 187 suites, `1688` tests, `1` skipped (`GeniusTest`), `0` failures/errors.
+  - Native `.so` checks (NDK `28.2.13676358`, `app-dev-universal-debug.apk`): 14 `Java_*` symbols exported (`T`) and all `LOAD` segments aligned to `0x4000` (16 KB) on `arm64-v8a` (422,776 B), `armeabi-v7a` (290,712 B), and `x86_64` (467,560 B).
+- Built dev APK SHA-256s:
+  - `app-dev-universal-debug.apk`: `f8a39883326a762f104611deb73337c4512d19a51947b4932df3ec70071fc96c` (160,191,553 B)
+  - `app-dev-arm64-v8a-debug.apk`: `82318b2bdde7284efdc3c3da44a0199f58c0e883a2bf9861cc58acbb04f81116` (103,571,782 B)
+  - `app-dev-armeabi-v7a-debug.apk`: `0c3324cf9cae8a2083855137d02665c3db365d727e0b2b6861c3568df93e5810` (97,579,176 B)
+  - `app-dev-x86_64-debug.apk`: `371aeba7523d128fb3d0d365e3d38805b927e95cae3decfd3b4208ac8a648b3c` (106,644,647 B)
+  - `app-dev-debug-androidTest.apk`: `d6d5ce6b2e654656bd7eff560fea6ec520b1dbbfd848b3de36d7da91d1b37140` (587,897 B)
+- Caveats / deferred: `Medium_Phone` instrumentation deferred because headless `emulator-5554` reported `adb: device unauthorized` (not bypassed or wiped; to be verified with the full side-by-side UI/feature pass once authorized). Existing tagger/sidx parity tests only pass buffers `< 8192` B; `> 8 KiB` multi-chunk `read_jbytes`/`write_jbytes` tests are queued in Batch 5b. No physical ARM hardware run yet.
+- Next: Android Studio Flatpak `cargo` fallback, then Batch 5b (`Mp4Tagger`, `OfflineDash`, `ManifestFile`).
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.

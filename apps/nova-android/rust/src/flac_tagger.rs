@@ -211,13 +211,39 @@ fn build_header(
     Ok(Some(out))
 }
 
-fn read_bytes(env: &JNIEnv, array: &JByteArray) -> Option<Vec<u8>> {
+pub(crate) fn read_jbytes(env: &JNIEnv, array: &JByteArray) -> Option<Vec<u8>> {
     let len = usize::try_from(env.get_array_length(array).ok()?).ok()?;
-    let mut buf = Vec::new();
-    buf.try_reserve_exact(len).ok()?;
-    buf.resize(len, 0i8);
-    env.get_byte_array_region(array, 0, &mut buf).ok()?;
-    Some(buf.into_iter().map(|b| b as u8).collect())
+    let mut out = Vec::new();
+    out.try_reserve_exact(len).ok()?;
+    let mut chunk = [0i8; 8192];
+    let mut offset = 0usize;
+    while offset < len {
+        let take = (len - offset).min(chunk.len());
+        let start = i32::try_from(offset).ok()?;
+        env.get_byte_array_region(array, start, &mut chunk[..take])
+            .ok()?;
+        out.extend(chunk[..take].iter().map(|&b| b as u8));
+        offset += take;
+    }
+    Some(out)
+}
+
+pub(crate) fn write_jbytes(env: &JNIEnv, bytes: &[u8]) -> Option<jbyteArray> {
+    let out_len = i32::try_from(bytes.len()).ok()?;
+    let out = env.new_byte_array(out_len).ok()?;
+    let mut chunk = [0i8; 8192];
+    let mut offset = 0usize;
+    for slice in bytes.chunks(chunk.len()) {
+        let take = slice.len();
+        for (dst, &src) in chunk[..take].iter_mut().zip(slice) {
+            *dst = src as i8;
+        }
+        let start = i32::try_from(offset).ok()?;
+        env.set_byte_array_region(&out, start, &chunk[..take])
+            .ok()?;
+        offset += take;
+    }
+    Some(out.into_raw())
 }
 
 #[no_mangle]
@@ -230,18 +256,13 @@ pub extern "system" fn Java_com_music_nova_download_FlacTaggerRust_nativeHeader(
     cover_mime: JByteArray,
 ) -> jbyteArray {
     let run = std::panic::catch_unwind(|| -> Option<jbyteArray> {
-        let head_bytes = read_bytes(&env, &head)?;
-        let field_bytes = read_bytes(&env, &fields)?;
-        let cover_bytes = read_bytes(&env, &cover)?;
-        let mime_bytes = read_bytes(&env, &cover_mime)?;
-        let response = build_header(&head_bytes, &field_bytes, &cover_bytes, &mime_bytes)
-            .ok()?
-            .unwrap_or_else(|| vec![0u8]);
-        let out_len = i32::try_from(response.len()).ok()?;
-        let out = env.new_byte_array(out_len).ok()?;
-        let signed: Vec<i8> = response.into_iter().map(|b| b as i8).collect();
-        env.set_byte_array_region(&out, 0, &signed).ok()?;
-        Some(out.into_raw())
+        let head_bytes = read_jbytes(&env, &head)?;
+        let field_bytes = read_jbytes(&env, &fields)?;
+        let cover_bytes = read_jbytes(&env, &cover)?;
+        let mime_bytes = read_jbytes(&env, &cover_mime)?;
+        let response = build_header(&head_bytes, &field_bytes, &cover_bytes, &mime_bytes).ok()?;
+        let out_bytes = response.as_deref().unwrap_or(&[0u8]);
+        write_jbytes(&env, out_bytes)
     });
     match run {
         Ok(Some(array)) => array,

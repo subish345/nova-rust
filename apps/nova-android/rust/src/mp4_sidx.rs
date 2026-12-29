@@ -6,6 +6,7 @@
 //! - `[1][insert_offset u32 BE][sidx bytes...]` when a `sidx` should be spliced
 //!   directly after `moov`. Returning only the splice avoids copying the whole
 //!   MP4 back across JNI.
+use crate::flac_tagger::{read_jbytes, write_jbytes};
 use crate::mp4_boxes::{boxes, child, read_u32, read_u64, samples, write_u32, write_u64, BoxRef};
 use jni::objects::{JByteArray, JObject};
 use jni::sys::jbyteArray;
@@ -149,18 +150,10 @@ pub extern "system" fn Java_com_music_nova_download_Mp4SidxRust_nativeEnsure(
     input: JByteArray,
 ) -> jbyteArray {
     let run = std::panic::catch_unwind(|| -> Option<jbyteArray> {
-        let len = usize::try_from(env.get_array_length(&input).ok()?).ok()?;
-        let mut bytes = Vec::new();
-        bytes.try_reserve_exact(len).ok()?;
-        bytes.resize(len, 0i8);
-        env.get_byte_array_region(&input, 0, &mut bytes).ok()?;
-        let raw: Vec<u8> = bytes.into_iter().map(|b| b as u8).collect();
-        let response = build_sidx(&raw).unwrap_or_else(|| vec![0u8]);
-        let out_len = i32::try_from(response.len()).ok()?;
-        let out = env.new_byte_array(out_len).ok()?;
-        let signed: Vec<i8> = response.into_iter().map(|b| b as i8).collect();
-        env.set_byte_array_region(&out, 0, &signed).ok()?;
-        Some(out.into_raw())
+        let raw = read_jbytes(&env, &input)?;
+        let response = build_sidx(&raw);
+        let out_bytes = response.as_deref().unwrap_or(&[0u8]);
+        write_jbytes(&env, out_bytes)
     });
     match run {
         Ok(Some(array)) => array,

@@ -71,8 +71,9 @@ fn shuffle_order(
     {
         return None;
     }
+    let count = usize::try_from(end - first).ok()?;
     let mut order = Vec::new();
-    order.try_reserve_exact((end - first) as usize).ok()?;
+    order.try_reserve_exact(count).ok()?;
     if anchor != -1 {
         order.push(anchor);
     }
@@ -82,7 +83,8 @@ fn shuffle_order(
     if movable.len() > 1 {
         let mut rng = ShuffleRandom::new(seed);
         for i in (1..movable.len()).rev() {
-            movable.swap(i, rng.index((i + 1) as u32));
+            let bound = u32::try_from(i.checked_add(1)?).ok()?;
+            movable.swap(i, rng.index(bound));
         }
     }
     // Each canonical index occurs once, so index 1 is always different.
@@ -102,16 +104,22 @@ pub extern "system" fn Java_com_music_nova_playback_QueueRust_nativeOrder(
     anchor: jint,
     previous_final: jint,
 ) -> jintArray {
-    let Some(order) = shuffle_order(seed, first, end, anchor, previous_final) else {
-        return std::ptr::null_mut();
-    };
-    let Ok(result) = env.new_int_array(order.len() as jint) else {
-        return std::ptr::null_mut();
-    };
-    if env.set_int_array_region(&result, 0, &order).is_err() {
-        return std::ptr::null_mut();
+    let run = std::panic::catch_unwind(|| -> Option<jintArray> {
+        let order = shuffle_order(seed, first, end, anchor, previous_final)?;
+        let out_len = i32::try_from(order.len()).ok()?;
+        let result = env.new_int_array(out_len).ok()?;
+        env.set_int_array_region(&result, 0, &order).ok()?;
+        Some(result.into_raw())
+    });
+    match run {
+        Ok(Some(array)) => array,
+        Ok(None) | Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            std::ptr::null_mut()
+        }
     }
-    result.into_raw()
 }
 
 #[cfg(test)]
@@ -146,5 +154,10 @@ mod tests {
         assert!(shuffle_order(42, 3, 1, -1, -1).is_none());
         assert!(shuffle_order(42, 0, 1, 1, -1).is_none());
         assert!(shuffle_order(42, 0, 2, 0, 1).is_none());
+        assert!(shuffle_order(42, -1, 1, -1, -1).is_none());
+        assert!(shuffle_order(42, 0, -1, -1, -1).is_none());
+        assert!(shuffle_order(42, i32::MAX, i32::MAX, -1, -1)
+            .unwrap()
+            .is_empty());
     }
 }

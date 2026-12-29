@@ -6,7 +6,7 @@
 //! - `[2]` when `head` is a truncated prefix (`head.len() < file_size`) and
 //!   the caller should retry once with the full buffer.
 //! - `[1][seg_size_offset u32 BE][vint_width u8 (0 = unknown)][new_vint bytes][tail bytes]`.
-use crate::flac_tagger::decode_fields;
+use crate::flac_tagger::{decode_fields, read_jbytes, write_jbytes};
 use jni::objects::{JByteArray, JObject};
 use jni::sys::{jbyteArray, jlong};
 use jni::JNIEnv;
@@ -235,15 +235,6 @@ fn build_patch(
     Some(BuildOutcome::Patch(out))
 }
 
-fn read_bytes(env: &JNIEnv, array: &JByteArray) -> Option<Vec<u8>> {
-    let len = usize::try_from(env.get_array_length(array).ok()?).ok()?;
-    let mut buf = Vec::new();
-    buf.try_reserve_exact(len).ok()?;
-    buf.resize(len, 0i8);
-    env.get_byte_array_region(array, 0, &mut buf).ok()?;
-    Some(buf.into_iter().map(|b| b as u8).collect())
-}
-
 #[no_mangle]
 pub extern "system" fn Java_com_music_nova_download_WebmTaggerRust_nativeBuild(
     env: JNIEnv,
@@ -256,26 +247,23 @@ pub extern "system" fn Java_com_music_nova_download_WebmTaggerRust_nativeBuild(
 ) -> jbyteArray {
     let run = std::panic::catch_unwind(|| -> Option<jbyteArray> {
         let size_u64 = u64::try_from(file_size).ok()?;
-        let head_bytes = read_bytes(&env, &head)?;
-        let field_bytes = read_bytes(&env, &fields)?;
-        let cover_bytes = read_bytes(&env, &cover)?;
-        let mime_bytes = read_bytes(&env, &cover_mime)?;
-        let response = match build_patch(
+        let head_bytes = read_jbytes(&env, &head)?;
+        let field_bytes = read_jbytes(&env, &fields)?;
+        let cover_bytes = read_jbytes(&env, &cover)?;
+        let mime_bytes = read_jbytes(&env, &cover_mime)?;
+        let response = build_patch(
             &head_bytes,
             size_u64,
             &field_bytes,
             &cover_bytes,
             &mime_bytes,
-        )? {
-            BuildOutcome::Unchanged => vec![0u8],
-            BuildOutcome::NeedMoreHead => vec![2u8],
-            BuildOutcome::Patch(buf) => buf,
+        )?;
+        let out_bytes = match &response {
+            BuildOutcome::Unchanged => &[0u8][..],
+            BuildOutcome::NeedMoreHead => &[2u8][..],
+            BuildOutcome::Patch(buf) => buf.as_slice(),
         };
-        let out_len = i32::try_from(response.len()).ok()?;
-        let out = env.new_byte_array(out_len).ok()?;
-        let signed: Vec<i8> = response.into_iter().map(|b| b as i8).collect();
-        env.set_byte_array_region(&out, 0, &signed).ok()?;
-        Some(out.into_raw())
+        write_jbytes(&env, out_bytes)
     });
     match run {
         Ok(Some(array)) => array,

@@ -21,7 +21,7 @@ class VersionTimeMap(segments: List<Segment>) {
         require(this.segments.isNotEmpty()) { "a time map needs at least one segment" }
     }
 
-    private val encodedSegments: LongArray? by lazy(LazyThreadSafetyMode.NONE) {
+    private val encodedSegments: LongArray? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (this.segments.size > Int.MAX_VALUE / 3) return@lazy null
         val encoded = LongArray(this.segments.size * 3)
         var offset = 0

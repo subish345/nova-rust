@@ -64,6 +64,7 @@ impl<'a> Input<'a> {
             let count = self.length()?.checked_mul(3)?;
             let (parts, rest) = self.fields.split_at_checked(count)?;
             self.fields = rest;
+            words.try_reserve(1).ok()?;
             words.push(Word {
                 start,
                 end,
@@ -89,6 +90,7 @@ impl<'a> Input<'a> {
             } else {
                 Some(self.voice()?)
             };
+            lines.try_reserve(1).ok()?;
             lines.push(Line {
                 right,
                 lead,
@@ -202,7 +204,8 @@ fn render(enhanced: bool, fields: &[i64], text: &[u16]) -> Option<Vec<u16>> {
     if timed {
         lines.sort_by_key(|line| line.lead.start);
     }
-    let mut out = Vec::with_capacity(text.len());
+    let mut out = Vec::new();
+    out.try_reserve_exact(text.len()).ok()?;
     for (index, line) in lines.iter().enumerate() {
         if index > 0 {
             out.push(10);
@@ -227,19 +230,32 @@ pub extern "system" fn Java_com_music_nova_data_lyrics_LyricsRust_render(
     fields: JLongArray,
     text: JCharArray,
 ) -> jcharArray {
-    std::panic::catch_unwind(|| {
-        let mut meta = vec![0; env.get_array_length(&fields).ok()? as usize];
-        let mut input = vec![0; env.get_array_length(&text).ok()? as usize];
+    let run = std::panic::catch_unwind(|| -> Option<jcharArray> {
+        let meta_len = usize::try_from(env.get_array_length(&fields).ok()?).ok()?;
+        let input_len = usize::try_from(env.get_array_length(&text).ok()?).ok()?;
+        let mut meta = Vec::new();
+        meta.try_reserve_exact(meta_len).ok()?;
+        meta.resize(meta_len, 0i64);
+        let mut input = Vec::new();
+        input.try_reserve_exact(input_len).ok()?;
+        input.resize(input_len, 0u16);
         env.get_long_array_region(&fields, 0, &mut meta).ok()?;
         env.get_char_array_region(&text, 0, &mut input).ok()?;
         let result = render(enhanced != 0, &meta, &input)?;
-        let array = env.new_char_array(result.len().try_into().ok()?).ok()?;
+        let out_len = i32::try_from(result.len()).ok()?;
+        let array = env.new_char_array(out_len).ok()?;
         env.set_char_array_region(&array, 0, &result).ok()?;
         Some(array.into_raw())
-    })
-    .ok()
-    .flatten()
-    .unwrap_or(std::ptr::null_mut())
+    });
+    match run {
+        Ok(Some(array)) => array,
+        Ok(None) | Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            std::ptr::null_mut()
+        }
+    }
 }
 
 #[cfg(test)]
