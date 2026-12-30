@@ -41,6 +41,8 @@ fun HistoryScreen(
     onSongSwipe: (Song) -> Unit,
     onRetry: () -> Unit,
     contentPadding: PaddingValues,
+    signedIn: Boolean = true,
+    onSignIn: () -> Unit = onRetry,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
@@ -56,8 +58,8 @@ fun HistoryScreen(
             is UiState.Error -> item(key = "history:message") {
                 MessageState(
                     message = state.message,
-                    actionLabel = stringResource(R.string.try_again),
-                    onAction = onRetry,
+                    actionLabel = stringResource(if (signedIn) R.string.try_again else R.string.sign_in),
+                    onAction = if (signedIn) onRetry else onSignIn,
                 )
             }
 

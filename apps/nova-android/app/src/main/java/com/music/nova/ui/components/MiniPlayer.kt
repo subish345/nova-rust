@@ -404,7 +404,7 @@ fun MiniPlayer(
             )
             .clip(shape)
             .then(
-                if (reduceDynamicBlur) {
+                if (reduceDynamicBlur || !isGlassSupported()) {
                     Modifier.background(MaterialTheme.colorScheme.surface)
                 } else {
                     Modifier.optimizedHazeEffect(

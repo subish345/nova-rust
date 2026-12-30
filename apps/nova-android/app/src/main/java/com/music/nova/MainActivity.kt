@@ -434,11 +434,92 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
     return shown.all { key -> rest.asSequence().any { it == key } }
 }
 
+/**
+ * Dismisses the player's overflow menu when the active track changes so menu
+ * actions and Song Info cannot mutate or display a previous track. Queue-item
+ * menus are left alone because they may target a track other than the active one.
+ */
+internal fun shouldDismissPlayerMenuOnTrackChange(
+    menuFromPlayer: Boolean,
+    menuFromQueue: Boolean,
+    menuVideoId: String?,
+    playerVideoId: String?,
+    optimisticVersionVideoId: String? = null,
+): Boolean {
+    if (!menuFromPlayer || menuFromQueue || menuVideoId == null) return false
+    if (playerVideoId == null) return true
+    if (menuVideoId == playerVideoId) return false
+    return menuVideoId != optimisticVersionVideoId
+}
+
+/**
+ * Keeps the player's overflow menu aligned with [playerSong]: dismisses it if
+ * playback moves to a different track, or refreshes the snapshot when link
+ * metadata arrives for the same track. Kept out of [NovaApp] to stay under the
+ * JVM method-size limit.
+ */
+@Composable
+private fun rememberEnrichedPlayerSong(
+    song: Song?,
+    playerShowing: Boolean,
+    onLinksLoadingChange: (Boolean) -> Unit,
+): Song? {
+    var links by remember { mutableStateOf<Song?>(null) }
+    LaunchedEffect(song?.videoId, playerShowing) {
+        links = null
+        onLinksLoadingChange(false)
+        if (!playerShowing) return@LaunchedEffect
+        val current = song ?: return@LaunchedEffect
+        if (current.albumId != null && current.artistId != null) return@LaunchedEffect
+        onLinksLoadingChange(true)
+        links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
+        onLinksLoadingChange(false)
+    }
+    return song?.let { current ->
+        val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
+        current.copy(
+            artistId = current.artistId ?: extra.artistId,
+            albumId = current.albumId ?: extra.albumId,
+            albumName = current.albumName ?: extra.albumName,
+        )
+    }
+}
+
+@Composable
+private fun SyncPlayerMenuWithTrack(
+    playerSong: Song?,
+    menuFromPlayer: Boolean,
+    menuFromQueue: Boolean,
+    optimisticVersionVideoId: String?,
+    currentMenu: () -> Song?,
+    onUpdateMenu: (Song?) -> Unit,
+) {
+    LaunchedEffect(playerSong, menuFromPlayer, menuFromQueue, optimisticVersionVideoId) {
+        val menu = currentMenu()
+        if (
+            shouldDismissPlayerMenuOnTrackChange(
+                menuFromPlayer = menuFromPlayer,
+                menuFromQueue = menuFromQueue,
+                menuVideoId = menu?.videoId,
+                playerVideoId = playerSong?.videoId,
+                optimisticVersionVideoId = optimisticVersionVideoId,
+            )
+        ) {
+            onUpdateMenu(null)
+        } else if (playerSong != null && menu?.videoId == playerSong.videoId) {
+            onUpdateMenu(playerSong)
+        }
+    }
+}
+
 
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.decorView.isForceDarkAllowed = false
+        }
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time NovaApp first reads it.
         PlayerDeepLink.consume(intent)
@@ -2590,35 +2671,23 @@ private fun NovaApp(
     // which album or artist page it belongs to. Fill that in while the player
     // is actually up — when the sheet is raised, so playing an album from the
     // mini player still costs nothing.
-    val playerShowing = showNowPlaying
-    var links by remember { mutableStateOf<Song?>(null) }
-    LaunchedEffect(player.song?.videoId, playerShowing) {
-        links = null
-        linksLoading = false
-        if (!playerShowing) return@LaunchedEffect
-        val current = player.song ?: return@LaunchedEffect
-        if (current.albumId != null && current.artistId != null) return@LaunchedEffect
-        linksLoading = true
-        links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
-        linksLoading = false
-    }
-    val playerSong = player.song?.let { current ->
-        val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
-        current.copy(
-            artistId = current.artistId ?: extra.artistId,
-            albumId = current.albumId ?: extra.albumId,
-            albumName = current.albumName ?: extra.albumName,
-        )
-    }
+    val playerSong = rememberEnrichedPlayerSong(
+        song = player.song,
+        playerShowing = showNowPlaying,
+        onLinksLoadingChange = { linksLoading = it },
+    )
     // The three-dot menu snapshots the track into songActions when it's opened,
     // so a menu opened before the lookup above resolves would otherwise be
     // stuck without album/artist rows even after the ids come in. Keep it in
     // sync while it's showing this track.
-    LaunchedEffect(playerSong) {
-        if (playerSong != null && songActions?.videoId == playerSong.videoId) {
-            songActions = playerSong
-        }
-    }
+    SyncPlayerMenuWithTrack(
+        playerSong = playerSong,
+        menuFromPlayer = menuFromPlayer,
+        menuFromQueue = menuFromQueue,
+        optimisticVersionVideoId = optimisticVersionSong?.videoId,
+        currentMenu = { songActions },
+        onUpdateMenu = { songActions = it },
+    )
 
     // The player's whole parameter list, kept apart from the sheet that
     // mounts it so the sheet's own setup reads on its own.
@@ -3118,6 +3187,8 @@ private fun NovaApp(
                                 listState = historyListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
+                                signedIn = signedIn,
+                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                 onSongClick = { songs, index ->
                                     playFrom(songs, index, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
                                 },
