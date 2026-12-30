@@ -288,6 +288,26 @@ Move one subsystem at a time from Nova Android 1.10.1 (version code 43, source c
   - **0** app crashes/errors in `logcat` (`E AndroidRuntime`, `F libc`, `F DEBUG`, `F art`, `FATAL EXCEPTION`, `PlaybackException`, `UnsatisfiedLinkError`, `ClassNotFoundException`, `NoSuchMethodError`). One unrelated emulator `droid.bluetooth` `libbluetooth_jni.so` `on_hardware_error` SIGABRT appeared.
 - **Cleanup:** removed `/sdcard/Music/NovaDecoderCheck.m4a`, `/sdcard/Music/Nova Preview.wav`, and `/data/local/tmp/ui*.xml` (pre-existing `NovaSignal.flac` preserved); restored `wifi=1 data=1 airplane=0`; stopped `Medium_Phone` cleanly.
 
+### Fourteenth verified check — Physical ARM64 QA & 5/5 live fix re-verification (`ab951be`)
+
+- **Device:** Xiaomi Redmi Note 7 Pro (`violet`, serial `ce81c463`, Android 10 / API 29, MIUI `V125`, `arm64-v8a`, `4 KB` page size, `1080x2340 @ 440 dpi`, kernel `4.14.117`, SELinux Enforcing).
+- **Initial hardware `RustParityTest` (`b69f142`):** **`OK (25 tests)`**, `Time: 0.324s`, **`INSTRUMENTATION_CODE: -1`**, uncompressed `lib/arm64-v8a/libnova_core.so` (`776,464 B`, `Stored`) verified in `base.apk`; cold-start median `932 ms` (`1504/913/932`), `TOTAL PSS` `145.5–148.6 MB`.
+- **Automated E2E QA sweep (`com.dev.nova.benchmark`, `08:43`–`09:00`):** 0 crashes, 0 ANRs, 0 app `E`/`F` logcat entries (`gfxinfo`: `29,775` frames, `50th: 5ms`, `90th: 12ms`, `99th: 23ms`, `7.17%` jank). FLAC (`Hi-Res Lossless` + 4 synced cues) and ALAC (`48 kHz` stereo, `Lossless`) both played `PLAYING(3)` with `error=null`. Caught 5 real defects (all confirmed **pre-existing in upstream Nova 1.10.1**, zero Rust regressions).
+- **Fixes committed at `ab951be` (`7` files, `rust/` untouched, independent verifier #136 PASS, `1734/1734` JVM tests incl. 8 new `PlayerMenuTrackChangeTest` tests, `1` skip: `GeniusTest`; APK `app-dev-arm64-v8a-benchmark.apk` `52,685,353 B`, SHA-256 `df0c67b440141e0b038cc186bc57af130bdb0826f84aed1e3d115e20d14a95b9`, `57` `Java_*` exports + `0x4000` alignment intact):**
+  1. MIUI API 29 ForceDark white-on-white pill CTAs (`values-v29/themes.xml`, `values-night-v29/themes.xml`, `MainActivity.onCreate` `decorView.isForceDarkAllowed = false`).
+  2. Equalizer black-on-dark Tone pad puck, 7-band thumbs, and Balance knob (`EqualizerScreen.kt` -> `Color.White`).
+  3. Stale Player overflow menu & `Song Info` across track change (`shouldDismissPlayerMenuOnTrackChange` + `SyncPlayerMenuWithTrack` + `rememberEnrichedPlayerSong` keeping `NovaApp` under JVM 65,535-byte limit).
+  4. API 29 translucent mini-player bleed-through (`MiniPlayer.kt` opaque `surface` fallback when `reduceDynamicBlur || !isGlassSupported()`, leaving API 31+ untouched).
+  5. `History` signed-out CTA (`HistoryScreen.kt` -> `"Sign in"` launching sign-in; `"Try Again"` kept when signed in).
+- **Independent live re-verification on `ce81c463` (`lastUpdateTime=2026-12-30 09:20:14`, #140): 5/5 PASS:**
+  - Fix 1: `Local Music` `Play` pill on first render pure `#000000` (`1,840 px`) on `#FFFFFF` (`44,287 px`), `#FFFEFE = 0 px`; `Radio` dark theme normal.
+  - Fix 2: EQ Dynamic Tone puck, Manual 7-band thumbs, and Balance knob all `(255,255,255)` on dark charcoal.
+  - Fix 3: Menu stayed open on seek-to-`0:00`, auto-dismissed on track switch to `Nova Test Signal`, re-opened `Song Info` showed `Nova Test Signal` / `Audio Check` / `Album: Device Tests`.
+  - Fix 4: Mini-player over `Settings` solid `(13,13,15)` (`160/160 px`) with `(38,38,39)` border, zero bleed-through.
+  - Fix 5: `History` signed-out button reads **`"Sign in"`**.
+  - Regression & logcat: `NovaSignal_novatest.flac` `PLAYING(3)`, `speed=1.0`, `error=null`, `Hi-Res Lossless`, all 4 embedded lyric cues visible; 0 crashes/ANRs/errors; temporary test file deleted from disk & MediaStore.
+- **Left untouched (upstream Nova 1.10.1 choices / optional follow-up):** `#C477FF` lavender pill contrast (`2.83:1`), `font_scale=1.33` Settings truncations/status-bar scrim, translucent bottom nav pill/back button on API 29, and onboarding IME `adjust=pan`.
+
 ### Build and test
 
 From `apps/nova-android`, use JDK 17, Android SDK 36 and 37, NDK 28.2.13676358, CMake 3.22.1, Bash and stable Rust on Linux or macOS. Make the SDK available via `ANDROID_HOME`. Install Android targets once. The Android dev variant installs as `com.dev.nova`, separate from the published app.
