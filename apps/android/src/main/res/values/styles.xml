@@ -1,0 +1,9 @@
+<resources>
+    <style name="Nova" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D0D11</item>
+        <item name="android:navigationBarColor">#0D0D11</item>
+        <item name="android:statusBarColor">#0D0D11</item>
+        <item name="android:colorAccent">#AA88FF</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

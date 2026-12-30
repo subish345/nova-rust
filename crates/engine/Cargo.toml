@@ -1,0 +1,13 @@
+[package]
+name = "nova-engine"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Nova's shared playback state machine, library ranking and lyric timing"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+roxmltree = "0.21"
+unicode-normalization = "0.1"
+fastrand = "2"

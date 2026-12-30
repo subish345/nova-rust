@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<playlist version="1" xmlns="http://xspf.org/ns/0/">
+  <title>Nova Sessions</title>
+  <trackList>
+    <track><location>1.mp3</location><title>Soft Bloom</title><creator>Ivy North</creator><duration>74000</duration></track>
+    <track><location>2.mp3</location><title>In Motion</title><creator>Kaia Vale</creator><duration>60000</duration></track>
+    <track><location>3.mp3</location><title>Blue Hour</title><creator>Westline</creator><duration>72000</duration></track>
+    <track><location>4.mp3</location><title>Liquid Form</title><creator>Arc Theory</creator><duration>61000</duration></track>
+    <track><location>5.mp3</location><title>Undertow</title><creator>Hana Moss</creator><duration>60000</duration></track>
+    <track><location>6.mp3</location><title>Sun Drift</title><creator>Luca Day</creator><duration>66000</duration></track>
+  </trackList>
+</playlist>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Nova</string>
+    <string name="open_player">Open player</string>
+    <string name="play">Play</string>
+    <string name="previous">Previous track</string>
+    <string name="next">Next track</string>
+</resources>
